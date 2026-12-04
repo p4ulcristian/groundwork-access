@@ -60,6 +60,7 @@
    [groundwork-access.memberships :as memberships]
    [groundwork-access.my-actions :as my-actions]
    [groundwork-access.parents :as parents]
+   [groundwork-access.same-for-everyone :as same-for-everyone]
    [groundwork-access.scope-kinds :as scope-kinds]
    [groundwork-access.sessions :as sessions]
    [groundwork-access.settings :as settings]
@@ -468,6 +469,20 @@
      (access/does-action-only-read? scope-kinds :orders/edit)  ;=> false"
   [scope-kinds action]
   (scope-kinds/does-action-only-read? scope-kinds action))
+
+(defn list-reads-the-same-for-everyone
+  "The keys of the handlers (bridge's table, as put-access-into-handlers
+   takes it) whose answer is the same whoever asks, sorted: each acts
+   :scope :no-scope, its action only reads, a sentence gives that action
+   :to :anyone and none gives it to :signed-in or [:me …]. A copy of such an
+   answer may be kept and shown to anyone; groundwork's offline copy keeps
+   only these. What a handler's own steps read past the gates is theirs to
+   keep the same.
+
+     (access/list-reads-the-same-for-everyone handlers {:tables tables :scope-kinds scope-kinds})
+     ;=> #{:catalog/list-products :shops/find-nearest}"
+  [handlers {:keys [tables scope-kinds] :as options}]
+  (same-for-everyone/list-reads-the-same-for-everyone handlers options))
 
 (defn add-role!
   "Gives a scope a role: a name, not yet one of the scope's, nor

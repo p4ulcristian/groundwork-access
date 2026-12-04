@@ -67,6 +67,7 @@ The ones dated before 2026-10-22, sessions v1 and the five access pieces were ma
 - [A child's link to its parent deletes as its parent column says](2026-11-01-a-childs-link-deletes-as-its-parent-column-says.md) (v0.8.4)
 - [A column a child carries where set is filled, and follows its parent past the gates](2026-11-01-a-column-a-child-carries-where-set-is-filled-and-follows-its-parent-past-the-gates.md) (v0.8.5)
 - [A named system actor is allowed what its sentences give it, through the gates](2026-10-23-a-named-system-actor-is-allowed-what-its-sentences-give-it.md), changed in part by [A transaction doorman opens carries its caller's log](2026-10-23-a-transaction-doorman-opens-carries-its-callers-log.md)
+- [A read whose answer is the same for everyone may be kept and shown to anyone; groundwork-access names them](2026-12-04-a-read-the-same-for-everyone-may-be-kept.md) (offline-copy branch)
 
 ## The library
 

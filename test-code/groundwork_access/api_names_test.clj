@@ -11,7 +11,7 @@
            find-session-key-of-request make-find-session-step run-as-asker-of-request! run-as-new-visitor!
            tokens-table make-token! list-tokens revoke-token! delete-ended-tokens!
            ;; what may they do
-           access-tables access-move-from-v0-7 check-scope-kinds does-action-only-read? add-scope!
+           access-tables access-move-from-v0-7 check-scope-kinds does-action-only-read? list-reads-the-same-for-everyone add-scope!
            add-role! rename-role! set-role-actions! remove-role! list-roles
            add-membership! set-membership-roles! remove-membership! remove-scope!
            list-actions-of-person make-sql-conditions make-access-functions function-files

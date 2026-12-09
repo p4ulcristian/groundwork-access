@@ -120,7 +120,7 @@
       (make-database! owner-pool)
       (let [app-pool (start-pool! "groundwork_access_app")
             ready    (access/put-access-into-handlers handlers {:pool app-pool :tables [shops orders] :scope-kinds scope-kinds
-                                                                :find-session-step (access/make-find-session-step app-pool settings)})
+                                                                :find-session-step (access/make-find-session-step app-pool settings) :hidden-fields {}})
             cookie   #(first (str/split (:set-cookie (access/sign-in! app-pool {:headers {}} % {:settings settings :tables [] :session-flags #{} :session-lasts :session-days :outside-subjects {}})) #";"))]
         (try
           (testing "the app's own role, which owns nothing, signs in and out, and the functions answer it"
@@ -191,7 +191,7 @@
                                                      :enter #(steps/add-answer-to-context
                                                               % (mapv :order/id (postgres/find-rows owner-pool find-all-orders {})))}]}}
                       ready-leaky (access/put-access-into-handlers leaky {:pool app-pool :tables [shops orders] :scope-kinds scope-kinds
-                                                                          :find-session-step (access/make-find-session-step app-pool settings)})]
+                                                                          :find-session-step (access/make-find-session-step app-pool settings) :hidden-fields {}})]
                   (is (= [{:handler :orders/leaky :gave-back [(str order-99)]}]
                          (access/find-leaks ready-leaky anna-request {:orders [order-99]} {:answer-message (make-answerer shaper log) :scope-kinds scope-kinds :seed 7 :size 30})))))))
           (finally

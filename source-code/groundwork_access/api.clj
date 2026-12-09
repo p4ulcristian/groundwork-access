@@ -40,7 +40,7 @@
 
      (def find-session (access/make-find-session-step pool settings))
      (def ready (access/put-access-into-handlers handlers {:pool pool :tables tables :scope-kinds scope-kinds
-                                                            :find-session-step find-session}))
+                                                            :find-session-step find-session :hidden-fields {}}))
 
      (let [roles (access/add-scope! transaction scope-kinds :shop shop-id founder-id nil)]
        (access/add-membership! transaction [:shop shop-id] anna-id #{(get roles \"Staff\")}))
@@ -862,10 +862,31 @@
    the handler's action reads in those scopes, else :groundwork-access/not-found
    (:groundwork-access/signed-out for nobody), before any step; a mark groundwork-access can't
    reach, or of a table the action reads by no sentence, stops the start.
+
+   Hidden fields: the app names, once, the answer fields an asker sees only
+   while holding an action (:hidden-fields, {} for none):
+
+     {:customer/name :customers/read :customer/phone :customers/read :order/total :pricing/read}
+
+   Once a handler's steps have answered, each named field whose action the
+   asker doesn't hold is taken out of the answer, in maps at any depth (in
+   vectors, lists, sets): the key is gone, never nil. Held in every scope
+   the steps are told (the one :scope names; the record's, and those its
+   action reaches it through; every one holding the action, since the
+   answer mixes them), as list-actions-of-person counts it, and not while a
+   session flag denies it. A handler told no scope (:no-scope, or rows only
+   by open sentences: anyone, anyone signed in, the asker's own) hides
+   nothing: those rows are everyone's or the asker's. A refusal is left as
+   it is. The steps see the fields hidden from this asker at
+   :groundwork-access/hidden-fields (#{} for none); with none, the answer
+   isn't walked. The start refuses an action no scope kind has, and an
+   :answer-shape requiring a named field (make it {:optional true}).
+
    The options, every key required, are checked first:
 
      (access/put-access-into-handlers handlers {:pool pool :tables tables :scope-kinds scope-kinds
-                                                 :find-session-step (access/make-find-session-step pool settings)})
+                                                 :find-session-step (access/make-find-session-step pool settings)
+                                                 :hidden-fields {:customer/name :customers/read :order/total :pricing/read}})
 
    The handler's steps reach the database through :groundwork-access/transaction in
    their context, which carries the message's log (:groundwork-steps/log, its

@@ -124,13 +124,13 @@
 (deftest a-handler-must-declare-its-action-and-shapes
   (is (thrown-with-msg? clojure.lang.ExceptionInfo #"has no :action"
                         (access/put-access-into-handlers {:x/y {:steps []}} {:pool (Object.) :tables [shops orders] :scope-kinds scope-kinds
-                                                                              :find-session-step no-session-step}))))
+                                                                              :find-session-step no-session-step :hidden-fields {}}))))
 
 (deftest a-handler-writes-out-its-runner-s-keys
   (let [problems (try (access/put-access-into-handlers
                        {:x/y (dissoc (:orders/remind handlers) :rate-limit :run-steps-in)
                         :x/z (assoc (:orders/remind handlers) :run-steps-in (fn [run context] (run context)))}
-                       {:pool (Object.) :tables [shops orders] :scope-kinds scope-kinds :find-session-step no-session-step})
+                       {:pool (Object.) :tables [shops orders] :scope-kinds scope-kinds :find-session-step no-session-step :hidden-fields {}})
                       (catch clojure.lang.ExceptionInfo e (:problems (ex-data e))))]
     (is (= [":x/y has no :rate-limit (nil written out where nothing applies, {} for no :refusals)"
             ":x/y has no :run-steps-in (nil written out where nothing applies, {} for no :refusals)"
@@ -141,7 +141,7 @@
 (deftest access-adds-its-reasons-to-every-handler
   (let [ready (access/put-access-into-handlers
                (assoc-in handlers [:orders/one :refusals] {:order/archived nil})
-               {:pool (Object.) :tables [shops orders] :scope-kinds scope-kinds :find-session-step no-session-step})]
+               {:pool (Object.) :tables [shops orders] :scope-kinds scope-kinds :find-session-step no-session-step :hidden-fields {}})]
     (is (= {:groundwork-access/signed-out nil :groundwork-access/not-found nil :groundwork-access/not-allowed nil :groundwork-access/token-refused nil}
            (:refusals (:orders/remind ready))))
     (is (= #{:order/archived :groundwork-access/signed-out :groundwork-access/not-found :groundwork-access/not-allowed :groundwork-access/token-refused}
@@ -150,7 +150,7 @@
   (let [problems (try (access/put-access-into-handlers
                        {:x/y (dissoc (:orders/remind handlers) :refusals)
                         :x/z (assoc (:orders/remind handlers) :refusals {:groundwork-access/not-found nil})}
-                       {:pool (Object.) :tables [shops orders] :scope-kinds scope-kinds :find-session-step no-session-step})
+                       {:pool (Object.) :tables [shops orders] :scope-kinds scope-kinds :find-session-step no-session-step :hidden-fields {}})
                       (catch clojure.lang.ExceptionInfo e (:problems (ex-data e))))]
     (is (= [":x/y has no :refusals (nil written out where nothing applies, {} for no :refusals)"
             ":x/z declares :groundwork-access/not-found, groundwork-access's own: groundwork-access adds it to every handler it wraps"]
@@ -176,7 +176,7 @@
   (let [errors (try (access/put-access-into-handlers handlers {:tables [shops orders] :scope-kinds scope-kinds})
                     (catch clojure.lang.ExceptionInfo e (ex-data e)))]
     (is (= :groundwork-access/bad-options (:type errors)))
-    (is (= #{:pool :find-session-step} (set (keys (:errors errors)))) "each missing one is named")))
+    (is (= #{:pool :find-session-step :hidden-fields} (set (keys (:errors errors)))) "each missing one is named")))
 
 (deftest the-leak-test-takes-the-apps-runner
   (let [errors (try (access/find-leaks {} {} {} {:seed 7 :size 30})
@@ -190,7 +190,7 @@
     (println "groundwork-access.check-test: skipped, ACCESS_TEST_PORT is not set")
     (let [pool   (test-settings/start-pool! (System/getenv "ACCESS_TEST_USER") 4)
           ready  (access/put-access-into-handlers handlers {:pool pool :tables [shops orders] :scope-kinds scope-kinds
-                                                            :find-session-step (access/make-find-session-step pool settings)})
+                                                            :find-session-step (access/make-find-session-step pool settings) :hidden-fields {}})
           cookie #(first (str/split (:set-cookie (access/sign-in! pool {:headers {}} % {:settings settings :tables [] :session-flags #{} :session-lasts :session-days :outside-subjects {}})) #";"))]
       (try
         (make-database! pool)

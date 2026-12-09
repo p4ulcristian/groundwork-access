@@ -72,6 +72,7 @@ step's lines say who asked
 | what | `function-files` | the `.sql` files of the SQL functions the check and the gates read who is asking from, for groundwork-postgres's `:functions` beside the app's own |
 | what | `make-access-functions` | the SQL functions made from the app's sentences and denies (a `:via`'s, a scope state's, the guard's, a record under a record's fill, `doorman."may <action> on <table>"()`), as groundwork-postgres's made functions, `{:name :sql}`: the app passes them to `migrate!` with `function-files` and its own, and groundwork-postgres makes them before the gates, compares them and drops one whose sentence is gone ([why](https://github.com/p4ulcristian/groundwork-postgres/blob/tidy-up/decisions/2026-10-23-functions-may-be-sql-text-a-library-makes.md)) |
 | what | `put-access-into-handlers` | every handler says where it acts (`:record`, or `:scope` `[kind param]`, `:every-scope-holding-the-action`, `:no-scope`); the check in front of its steps, which counts an action as held only by the person's roles ([why](decisions/2026-11-09-the-check-counts-an-action-held-only-by-the-persons-roles.md)), which run in a transaction where Postgres hears only the handler's action, in those scopes ([why](decisions/2026-10-23-a-handler-says-where-it-acts-and-postgres-hears-only-that.md)); a param marked `[:uuid {:groundwork-access/row-of :workstations}]` must be a row the action reads there, else `:groundwork-access/not-found`, before any step ([why](decisions/2026-10-23-a-param-may-say-it-is-a-row-of-a-table.md)) |
+| what | `put-access-into-handlers`'s `:hidden-fields` | the answer fields an asker sees only while holding an action, named once by the app (`{:customer/name :customers/read :order/total :pricing/read}`, `{}` for none): after a handler's steps answer, each one whose action the asker doesn't hold is taken out of the answer, in maps at any depth (the key gone, never nil); held in every scope the steps are told (the one `:scope` names, the record's, every one holding the action), and not while a session flag denies it; a handler told no scope (`:no-scope`, or rows only by open sentences and the asker's own) hides nothing; a refusal as it is; the steps see what is hidden at `:groundwork-access/hidden-fields`, and with nothing hidden the answer isn't walked; an action no scope kind has, or an `:answer-shape` requiring a named field, stops the start ([why](decisions/2026-12-09-an-answer-leaves-without-the-fields-the-asker-may-not-see.md)) |
 | what | `put-gates-on-tables` | the table maps with their gates, `:gates nil` on the ungated ones, and a record under a record (`:parent`) given its link to the parent and the fill of its carried columns, for groundwork-postgres |
 | what | `check-views` `find-views-past-the-gates` | the start's check of the views: in the tables' folders (which the app's role is granted), a view that isn't `security_invoker` (Postgres runs it as its owner, who may pass every gate) or a materialized view refuses, `:groundwork-access/views-past-the-gates`, every one at once; a view there reads as whoever asks, `CREATE VIEW … WITH (security_invoker = true) AS …`, and one an outside reader needs past the gates lives in a folder of its own ([why](decisions/2026-11-01-a-view-the-apps-role-reads-runs-as-whoever-asks.md)) |
 | what | `find-leaks` | the leak test, for the app's own tests, each message answered by the app's runner (`:answer-message`, `(fn [handlers request message])`, groundwork-bridge's `answer-message` in groundwork); a record or scope it must not reach must be refused `:groundwork-access/not-found` (`:groundwork-access/signed-out` for an asker nobody signed in); a `:scope [kind param]` handler asked in each foreign scope (`:scope-kinds`) |
@@ -139,8 +140,9 @@ The text in the SQL the sentences make is quoted by groundwork-postgres's
                :roles   {"Director" #{:company/report :orders/see}}      ; a kind below's action: in each shop
                :denies  []}
     :shop     {:table :shops :parent :company :single? false
-               :actions {:orders/see #{:read} :orders/edit #{:read :insert :update}}
-               :roles   {"Staff" #{:orders/see :orders/edit} "Bookkeeper" #{:orders/see}}
+               :actions {:orders/see #{:read} :orders/edit #{:read :insert :update}
+                         :customers/read #{:read} :pricing/read #{:read}}                ; seen only by who holds them: :hidden-fields
+               :roles   {"Staff" #{:orders/see :orders/edit} "Bookkeeper" #{:orders/see :pricing/read}}
                :denies  [{:deny :writes :session :impersonated}                  ; an admin acting as someone; or only some
                          ;; of the kind's own actions: {:deny #{:messages/send :payments/take} :session :impersonated}
                          {:deny :writes :when [:= :shop/status "suspended"]}]}  ; keeps its reads
@@ -192,7 +194,7 @@ The text in the SQL the sentences make is quoted by groundwork-postgres's
   (fn [transaction]
     (let [roles (access/add-scope! transaction scope-kinds :shop shop-id paul-id company-id)   ;=> {"Owner" #uuid "…" "Staff" … "Bookkeeper" …}
           qc    (access/add-role! transaction scope-kinds [:shop shop-id] "QC approver" #{:orders/edit})]
-      (access/add-membership! transaction [:shop shop-id] anna-id #{(get roles "Bookkeeper") qc})   ; :orders/see and :orders/edit
+      (access/add-membership! transaction [:shop shop-id] anna-id #{(get roles "Bookkeeper") qc})   ; :orders/see, :pricing/read, :orders/edit
       (access/add-membership! transaction [:shop shop-id] tom-id #{}))))                          ; no role yet
 
 (def ready
@@ -214,7 +216,8 @@ The text in the SQL the sentences make is quoted by groundwork-postgres's
                    :scope  :every-scope-holding-the-action         ; or :no-scope: :anyone, :signed-in, [:me …] only
                    …}}
    {:pool app-pool :tables app-tables :scope-kinds scope-kinds
-    :find-session-step (access/make-find-session-step app-pool settings)}))
+    :find-session-step (access/make-find-session-step app-pool settings)
+    :hidden-fields {:customer/name :customers/read :order/total :pricing/read}}))   ; {} for none: seen only by who holds it
 
 ;; "what may I do?", for the browser (groundwork-screens's "can I?"), as the asker, read-only
 (def handlers-with-my-actions

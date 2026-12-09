@@ -296,7 +296,7 @@
                         :find-session-step (access/make-find-session-step app-pool {:cookie-name "app_session" :session-days 1
                                                                                      :visitor-session-days 1 :renew-after-minutes 60
                                                                                      :allowed-origin "http://app.test" :secure-cookie? false
-                                                                                     :token-lead "app_" :token-shown-characters 10 :token-longest-days 30 :outside-issuers []})})
+                                                                                     :token-lead "app_" :token-shown-characters 10 :token-longest-days 30 :outside-issuers []}) :hidden-fields {}})
                 {:keys [set-cookie]} (access/sign-in! app-pool {:headers {}} anna
                                                        {:settings {:cookie-name "app_session" :session-days 1 :visitor-session-days 1
                                                                    :renew-after-minutes 60 :allowed-origin "http://app.test" :secure-cookie? false
@@ -341,7 +341,7 @@
                                         :answer-shape [:map [:job/id :uuid]] :refusals {} :rate-limit nil :run-steps-in nil
                                         :steps [{:name :answer :enter #(steps/add-answer-to-context % (select-keys (:groundwork-steps/message-data %) [:job/id]))}]}}
                             {:pool app-pool :tables tables :scope-kinds scope-kinds
-                             :find-session-step (access/make-find-session-step app-pool settings)})
+                             :find-session-step (access/make-find-session-step app-pool settings) :hidden-fields {}})
                   request  (fn [person]
                              {:request-method :post
                               :headers {"origin" "http://app.test"
@@ -415,7 +415,7 @@
                                            :answer-shape [:map [:job/id :uuid]] :refusals {} :rate-limit nil :run-steps-in nil
                                            :steps [{:name :answer :enter #(steps/add-answer-to-context % (select-keys (:groundwork-steps/message-data %) [:job/id]))}]}}
                             {:pool app-pool :tables tables :scope-kinds scope-kinds
-                             :find-session-step (access/make-find-session-step app-pool settings)})
+                             :find-session-step (access/make-find-session-step app-pool settings) :hidden-fields {}})
                   request  (fn [person]
                              {:request-method :post
                               :headers {"origin" "http://app.test"

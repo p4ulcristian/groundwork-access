@@ -311,7 +311,7 @@
       (let [app-pool   (start-pool! "groundwork_access_app")
             find-step  (access/make-find-session-step app-pool settings)
             ready      (access/put-access-into-handlers handlers {:pool app-pool :tables tables :scope-kinds scope-kinds
-                                                                   :find-session-step find-step})
+                                                                   :find-session-step find-step :hidden-fields {}})
             my-actions {:groundwork-access/my-actions (access/make-my-actions-handler {:pool app-pool :tables tables :scope-kinds scope-kinds
                                                                               :find-session-step find-step :rate-limit nil})}
             sign-in    (fn [person flags] (cookie-of (:set-cookie (access/sign-in! app-pool {:headers {}} person

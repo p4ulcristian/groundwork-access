@@ -46,13 +46,17 @@
    action reads as told (groundwork_access.rows-of), or :groundwork-access/not-found
    (:groundwork-access/signed-out for nobody signed in), still before any step. The
    handler's steps run with :groundwork-access/transaction in the context. The
-   gates decide which rows."
+   gates decide which rows. The context also says which of the app's hidden
+   fields this asker doesn't see, :groundwork-access/hidden-fields (#{} for
+   none; groundwork-access.hidden-fields): they are taken out of the answer
+   once the steps have answered."
   (:require
    [clojure.string :as str]
    [groundwork-postgres.api :as postgres]
    [groundwork-access.acting :as acting]
    [groundwork-access.asking :as asking]
    [groundwork-access.conditions :as conditions]
+   [groundwork-access.hidden-fields :as hidden-fields]
    [groundwork-access.rows-of :as rows-of]
    [groundwork-access.scope-kinds :as scope-kinds]
    [groundwork-access.sentences :as sentences]
@@ -133,13 +137,16 @@
    (find-where-problems handler-name handler setup)
    (when (and action params-shape)
      (rows-of/find-problems-of-marks handler-name handler (:tables setup) (:scope-kinds setup)
-                                     (find-reads-of-action (:conditions setup) action)))))
+                                     (find-reads-of-action (:conditions setup) action)))
+   (hidden-fields/find-problems-of-answer-shape handler-name answer-shape (:hidden-fields setup))))
 
 (defn check-handlers
-  "Throws with every problem of every handler at once. setup:
-   {:conditions (make-sql-conditions) :scope-kinds}."
+  "Throws with every problem of every handler, and of the hidden fields,
+   at once. setup: {:conditions (make-sql-conditions) :scope-kinds
+   :hidden-fields}."
   [handlers setup]
-  (let [problems (mapcat #(find-problems-of-handler setup %) handlers)]
+  (let [problems (concat (hidden-fields/find-problems (:hidden-fields setup) (:scope-kinds setup))
+                         (mapcat #(find-problems-of-handler setup %) handlers))]
     (when (seq problems)
       (throw (ex-info (str "The handlers have problems:\n  " (str/join "\n  " problems))
                       {:type :groundwork-access/bad-handlers :problems (vec problems)})))))
@@ -286,7 +293,7 @@
         :else
         {:scopes (if (= :no-scope scope) [] (keys (:groundwork-access/actions context)))}))
 
-(defn- make-check-step [{:keys [tables needs conditions] :as setup} {:keys [record scope action params-shape] :as handler}]
+(defn- make-check-step [{:keys [tables needs conditions scope-kinds fields-by-action] :as setup} {:keys [record scope action params-shape] :as handler}]
   (let [marks    (rows-of/find-marks params-shape)
         prepared (assoc setup
                         :query        (when record (make-record-query setup handler))
@@ -302,14 +309,16 @@
                 (if answer
                   (steps/refuse context (find-refusal-reason answer person-id) nil)
                   ;; from here on, Postgres hears only the handler's action, in its scopes
-                  (do (asking/set-asking! transaction {:person-id person-id :visitor-id visitor-id :session-flags session-flags}
-                                          (acting/make-telling needs action scopes actions))
-                      ;; every marked param a row the action reads there, before any step
-                      (if (and (seq marks)
-                               (not-every? :readable? (rows-of/find-readable transaction readable
-                                                                             (rows-of/find-marked-ids marks (:groundwork-steps/message-data context)))))
-                        (steps/refuse context (find-refusal-reason not-found person-id) nil)
-                        context)))))}))
+                  (let [telling (acting/make-telling needs action scopes actions)]
+                    (asking/set-asking! transaction {:person-id person-id :visitor-id visitor-id :session-flags session-flags} telling)
+                    ;; every marked param a row the action reads there, before any step
+                    (if (and (seq marks)
+                             (not-every? :readable? (rows-of/find-readable transaction readable
+                                                                           (rows-of/find-marked-ids marks (:groundwork-steps/message-data context)))))
+                      (steps/refuse context (find-refusal-reason not-found person-id) nil)
+                      ;; the fields this asker doesn't see: held in every scope the steps are told
+                      (assoc context :groundwork-access/hidden-fields
+                             (hidden-fields/find-hidden fields-by-action scope-kinds (keys (:holding telling)) actions session-flags)))))))}))
 
 (defn- does-action-only-read?
   "An action that does nothing but :read runs in a read-only transaction:
@@ -340,7 +349,7 @@
                                                                     (fn [transaction]
                                                                       (f transaction (assoc context :groundwork-access/transaction transaction)))))))))
 
-(defn- make-run-steps-in [{:keys [pool find-session-step scope-kinds] :as setup} {:keys [action]}]
+(defn- make-run-steps-in [{:keys [pool find-session-step scope-kinds fields-by-action] :as setup} {:keys [action]}]
   (let [read-only? (does-action-only-read? setup action)]
     (fn [run context]
       (run-in-question-transaction! pool find-session-step context
@@ -349,16 +358,21 @@
                                       (let [actions (asking/set-asking-with-every-action! transaction scope-kinds
                                                                                           {:person-id person-id :visitor-id visitor-id :session-flags session-flags}
                                                                                           read-only?)]
-                                        (run (assoc context :groundwork-access/actions actions))))))))
+                                        ;; the answer without the fields this asker doesn't see, before it leaves
+                                        (hidden-fields/hide-in-answer (run (assoc context :groundwork-access/actions actions))
+                                                                      fields-by-action)))))))
 
 (defn put-access-into-handlers
   "Every handler checked, then given the check in front of its steps, the
    running of them in a transaction that knows who is asking, and
-   groundwork-access's reasons in its :refusals. setup: {:pool :tables :scope-kinds
-   :find-session-step :conditions}."
-  [handlers {:keys [tables scope-kinds] :as setup}]
+   groundwork-access's reasons in its :refusals; its answer without the
+   hidden fields the asker doesn't see. setup: {:pool :tables :scope-kinds
+   :find-session-step :hidden-fields :conditions}."
+  [handlers {:keys [tables scope-kinds hidden-fields] :as setup}]
   (check-handlers handlers setup)
-  (let [setup (assoc setup :needs (acting/find-needs tables scope-kinds))]
+  (let [setup (assoc setup
+                     :needs            (acting/find-needs tables scope-kinds)
+                     :fields-by-action (hidden-fields/find-fields-by-action hidden-fields))]
     (update-vals handlers
                  (fn [handler]
                    (-> handler

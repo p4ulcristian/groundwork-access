@@ -120,7 +120,7 @@
       (make-database! owner-pool)
       (let [app-pool   (test-settings/start-pool! "groundwork_access_app" 4)
             step       (access/make-find-session-step app-pool settings)
-            ready      (assoc (access/put-access-into-handlers handlers {:pool app-pool :tables tables :scope-kinds scope-kinds :find-session-step step})
+            ready      (assoc (access/put-access-into-handlers handlers {:pool app-pool :tables tables :scope-kinds scope-kinds :find-session-step step :hidden-fields {}})
                               :groundwork-access/my-actions (access/make-my-actions-handler {:pool app-pool :tables tables :scope-kinds scope-kinds
                                                                                              :find-session-step step :rate-limit nil}))
             browser    (fn [flags lasts]

@@ -264,7 +264,7 @@
       (make-database! owner-pool)
       (let [app-pool  (test-settings/start-pool! "groundwork_access_app" 4)
             step      (access/make-find-session-step app-pool settings)
-            ready     (access/put-access-into-handlers handlers {:pool app-pool :tables tables :scope-kinds scope-kinds :find-session-step step})
+            ready     (access/put-access-into-handlers handlers {:pool app-pool :tables tables :scope-kinds scope-kinds :find-session-step step :hidden-fields {}})
             signed-in (access/sign-in! app-pool {:headers {}} anna {:settings settings :tables [] :session-flags #{}
                                                                     :session-lasts :session-days :outside-subjects {:stand-in "user_anna"}})
             browser   {:request-method :post :headers {"origin" "http://app.test" "cookie" (first (str/split (:set-cookie signed-in) #";"))}}

@@ -155,12 +155,16 @@
    :pool: the app's own pool, its role owning nothing, so the gates hold.
    :tables: the app's table maps, with their :access sentences.
    :scope-kinds: the app's kinds of scope (check-scope-kinds).
-   :find-session-step: make-find-session-step's step."
+   :find-session-step: make-find-session-step's step.
+   :hidden-fields: the answer fields an asker sees only while holding an
+   action, {:customer/name :customers/read :order/total :pricing/read},
+   each action one of a scope kind's; {} for none."
   [:map {:closed true}
    [:pool some?]
    [:tables [:sequential map?]]
    [:scope-kinds [:map-of :keyword map?]]
-   [:find-session-step [:map [:name :keyword] [:enter fn?]]]])
+   [:find-session-step [:map [:name :keyword] [:enter fn?]]]
+   [:hidden-fields [:map-of :qualified-keyword :qualified-keyword]]])
 
 (def my-actions-options-shape
   "make-my-actions-handler's options, every key required.

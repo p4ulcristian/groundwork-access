@@ -133,7 +133,7 @@
       (let [app-pool   (test-settings/start-pool! "groundwork_access_app" 4)
             step       (access/make-find-session-step app-pool settings)
             ready      (access/put-access-into-handlers handlers {:pool app-pool :tables tables :scope-kinds scope-kinds
-                                                                   :find-session-step step})
+                                                                   :find-session-step step :hidden-fields {}})
             cookie-of  (fn [person flags]
                          (first (str/split (:set-cookie (access/sign-in! app-pool {:headers {}} person
                                                                           {:settings settings :tables [] :session-flags flags :session-lasts :session-days :outside-subjects {}}))

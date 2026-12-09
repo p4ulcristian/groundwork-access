@@ -116,7 +116,7 @@
       (make-database! owner-pool)
       (let [app-pool (test-settings/start-pool! "groundwork_access_app" 4)
             ready    (access/put-access-into-handlers handlers {:pool app-pool :tables tables :scope-kinds scope-kinds
-                                                                 :find-session-step (access/make-find-session-step app-pool settings)})
+                                                                 :find-session-step (access/make-find-session-step app-pool settings) :hidden-fields {}})
             request  (fn [person]
                        {:request-method :post
                         :headers (cond-> {"origin" "http://app.test"}

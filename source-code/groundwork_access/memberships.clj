@@ -44,6 +44,7 @@
 (def ^:private delete-roles-of-scope         (make-query "delete_roles_of_scope.sql"))
 (def ^:private delete-scope                  (make-query "delete_scope.sql"))
 (def ^:private find-device                   (make-query "find_device.sql"))
+(def ^:private delete-devices-of-scope       (make-query "delete_devices_of_scope.sql"))
 
 (defn- turn-keyword-into-text [k] (subs (str k) 1))
 
@@ -237,6 +238,8 @@
               {:type :groundwork-access/scope-has-scopes-below :scope scope :below below})))
   (postgres/run-statement! transaction delete-membership-roles-of-scope {:membership-role/scope-kind (name kind) :membership-role/scope-id scope-id})
   (postgres/run-statement! transaction delete-memberships-of-scope {:membership/scope-kind (name kind) :membership/scope-id scope-id})
+  ;; its devices go too: with no membership left, their sessions find nothing to do
+  (postgres/run-statement! transaction delete-devices-of-scope {:device/scope-kind (name kind) :device/scope-id scope-id})
   (postgres/run-statement! transaction delete-role-actions-of-scope {:role/scope-kind (name kind) :role/scope-id scope-id})
   (postgres/run-statement! transaction delete-roles-of-scope {:role/scope-kind (name kind) :role/scope-id scope-id})
   (pos? (postgres/run-statement! transaction delete-scope {:scope/kind (name kind) :scope/id scope-id})))

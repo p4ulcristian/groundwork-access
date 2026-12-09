@@ -84,5 +84,12 @@
                 (is (nil? (:groundwork-access/person-id (run-find-session step set-cookie))) "signed out at once")
                 (is (nil? (access/find-device pool device)))
                 (is (= {} (access/list-actions-of-person pool scope-kinds device)))
-                (is (false? (postgres/run-in-transaction! pool {:read-only? false :log nil} #(access/remove-device! % device))) "once")))))
+                (is (false? (postgres/run-in-transaction! pool {:read-only? false :log nil} #(access/remove-device! % device))) "once"))))
+          (testing "a removed scope takes its devices with it"
+            (let [other (postgres/run-in-transaction! pool {:read-only? false :log nil}
+                          #(access/add-device! % {:scope [:shop shop-8] :name "Front desk" :made-by paul :role-ids #{}}))]
+              (postgres/run-in-transaction! pool {:read-only? false :log nil} #(access/remove-scope! % [:shop shop-8]))
+              (is (nil? (access/find-device pool other)))))
+          (testing "the tables migrate again unchanged (a deploy migrates an existing database)"
+            (is (string? (with-out-str @(:slow-part (postgres/migrate! pool (test-settings/declare-tables (into [access/sessions-table access/tokens-table access/outside-subjects-table] access/access-tables)) [] test-settings/migrate-options)))))))
         (finally (postgres/stop-pool! pool))))))

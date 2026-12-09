@@ -508,12 +508,11 @@
                  :method :btree :ops {} :unique? false :where nil}]
     :uniques   []
     :checks    []
-    ;; a removed scope takes its devices with it
-    :references [{:columns   [:device/scope-kind :device/scope-id]
-                  :to        [:scope/kind :scope/id]
-                  :on-delete :cascade
-                  :on-update :refuse
-                  :checked-at :statement}]
+    ;; no reference to the scope: a reference to the scopes' primary key
+    ;; makes groundwork-postgres add a unique constraint on it, which a
+    ;; second migrate of the same database refuses; remove-scope! deletes
+    ;; the scope's devices itself
+    :references []
     :triggers   []
     :gates     nil
     :on-change nil}])
@@ -712,7 +711,7 @@
 
 (defn remove-scope!
   "Removes a scope with everything groundwork-access keeps of it: its
-   memberships and the roles they hold, its roles (Owner too) and their
+   memberships and the roles they hold, its devices, its roles (Owner too) and their
    actions, and its row; call it in the transaction that deletes the app's
    own row. Refused (throws) while scopes sit under it:
    :groundwork-access/scope-has-scopes-below ({:scope :below n} in its

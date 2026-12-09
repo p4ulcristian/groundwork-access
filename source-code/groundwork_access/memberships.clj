@@ -43,6 +43,7 @@
 (def ^:private delete-role-actions-of-scope  (make-query "delete_role_actions_of_scope.sql"))
 (def ^:private delete-roles-of-scope         (make-query "delete_roles_of_scope.sql"))
 (def ^:private delete-scope                  (make-query "delete_scope.sql"))
+(def ^:private find-device                   (make-query "find_device.sql"))
 
 (defn- turn-keyword-into-text [k] (subs (str k) 1))
 
@@ -167,8 +168,17 @@
     (postgres/run-statement! transaction insert-membership-role {:membership-role/person-id person-id :membership-role/scope-kind (name kind)
                                                                :membership-role/scope-id scope-id :membership-role/role-id role-id})))
 
+(defn- check-device-scope!
+  "A device is a member of its own scope only (groundwork-access.devices)."
+  [transaction [kind scope-id :as scope] person-id]
+  (when-let [{:device/keys [scope-kind] device-scope-id :device/scope-id} (postgres/find-one-row transaction find-device {:device/id person-id})]
+    (when-not (and (= (name kind) scope-kind) (= scope-id device-scope-id))
+      (refuse (str person-id " is a device of " [(keyword scope-kind) device-scope-id] ", a member of no other scope")
+              {:type :groundwork-access/device-elsewhere :device-id person-id :scope scope}))))
+
 (defn add-membership! [transaction [kind scope-id :as scope] person-id role-ids]
   (check-roles-of-scope! transaction scope role-ids)
+  (check-device-scope! transaction scope person-id)
   (postgres/run-statement! transaction insert-membership {:membership/person-id person-id :membership/scope-kind (name kind)
                                                         :membership/scope-id scope-id})
   (insert-membership-roles! transaction scope person-id role-ids)

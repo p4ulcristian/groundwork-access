@@ -127,6 +127,11 @@
                                  :tokens           (tokens/delete-tokens-of-person! transaction person-id)
                                  :outside-subjects (outside/delete-subjects-of-person! transaction person-id)})))
 
+(defn delete-sessions-of-person!
+  "Ends every session of a person (or a device), in the caller's transaction. Returns how many."
+  [transaction person-id]
+  (postgres/run-statement! transaction delete-sessions-of-person {:session/person-id person-id}))
+
 (defn list-sessions [pool person-id]
   (mapv (fn [{:session/keys [fingerprint flags renews created-at ends-at]}]
           {:session/id fingerprint :session/flags (turn-text-into-flags flags) :session/renews? renews

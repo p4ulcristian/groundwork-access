@@ -62,6 +62,7 @@
    [groundwork-access.parents :as parents]
    [groundwork-access.same-for-everyone :as same-for-everyone]
    [groundwork-access.scope-kinds :as scope-kinds]
+   [groundwork-access.devices :as devices]
    [groundwork-access.sessions :as sessions]
    [groundwork-access.settings :as settings]
    [groundwork-access.shapes :as shapes]
@@ -215,6 +216,52 @@
    them all)."
   [pool person-id session-id]
   (sessions/end-session! pool person-id session-id))
+
+(defn add-device!
+  "Adds a device to a scope, in the caller's transaction: a tablet or a
+   phone that signs in as itself, not as a person (sign-in-device!). It
+   gets an id of its own (returned), which its sessions, its membership and
+   the rows it writes name in the place of a person's, and a membership of
+   that scope holding role-ids. It is a member of no other scope
+   (add-membership! refuses it there). Options, every key written out:
+
+     (access/add-device! transaction {:scope [:shop shop-id] :name \"Booth tablet\"
+                                      :made-by manager-id :role-ids #{floor-role-id}})"
+  [transaction options]
+  (devices/add-device! transaction options))
+
+(defn rename-device!
+  "A device's new name. Returns whether there was such a device."
+  [transaction device-id device-name]
+  (devices/rename-device! transaction device-id device-name))
+
+(defn find-device
+  "{:device/id :device/scope :device/name :device/made-by :device/made-at}
+   of a device, nil for an id that is no device's (a person's)."
+  [pool-or-transaction device-id]
+  (devices/find-device pool-or-transaction device-id))
+
+(defn list-devices
+  "A scope's devices, by name, each as find-device answers it."
+  [pool-or-transaction scope]
+  (devices/list-devices pool-or-transaction scope))
+
+(defn remove-device!
+  "Removes a device, in the caller's transaction: its sessions and tokens
+   end, its membership and its row go. The rows it wrote keep its id.
+   Returns whether there was such a device."
+  [transaction device-id]
+  (devices/remove-device! transaction device-id))
+
+(defn sign-in-device!
+  "Makes a session for a device (add-device!'s), as sign-in! does for a
+   person, once the app has let it in (a member approving it): its session
+   carries the flag :device, which a scope kind's :denies refuse things to,
+   and links no outside subject. Options, every key written out:
+   {:settings :tables :session-lasts}. Refuses an id that is no device's.
+   Returns {:set-cookie text}."
+  [pool request device-id options]
+  (devices/sign-in-device! pool request device-id options))
 
 (defn delete-ended-sessions!
   "Forgets sessions that have ended; for a nightly background job. Returns how many."
@@ -380,6 +427,26 @@
     :references [{:columns   [:membership-role/role-id :membership-role/scope-kind :membership-role/scope-id]
                   :to        [:role/id :role/scope-kind :role/scope-id]
                   :on-delete :refuse
+                  :on-update :refuse
+                  :checked-at :statement}]
+    :triggers   []
+    :gates     nil
+    :on-change nil}
+   {:table     :groundwork-access/devices                                    ; a scope's devices (groundwork-access.devices)
+    :columns   [[:device/id         :uuid         {:primary-key? true}]
+                [:device/scope-kind :string]
+                [:device/scope-id   :uuid]
+                [:device/name       :string]
+                [:device/made-by    :uuid         {:optional? true}]       ; the person who added it, nil when unknown
+                [:device/made-at    :time/instant {:default :now}]]
+    :indexes   [{:columns [[:device/scope-kind :ascending :nulls-last] [:device/scope-id :ascending :nulls-last]]
+                 :method :btree :ops {} :unique? false :where nil}]
+    :uniques   []
+    :checks    []
+    ;; a removed scope takes its devices with it
+    :references [{:columns   [:device/scope-kind :device/scope-id]
+                  :to        [:scope/kind :scope/id]
+                  :on-delete :cascade
                   :on-update :refuse
                   :checked-at :statement}]
     :triggers   []

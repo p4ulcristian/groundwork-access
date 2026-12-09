@@ -9,6 +9,7 @@
   (is (= '#{;; who is asking
            settings-shape sessions-table outside-subjects-table sign-in! start-visitor-session! sign-out! sign-out-everywhere! delete-ended-sessions!
            list-sessions end-session!
+           device-sign-ins-table start-device-sign-in! find-device-sign-in-to-approve approve-device-sign-in! take-device-sign-in! delete-ended-device-sign-ins!
            add-device! rename-device! find-device list-devices remove-device! sign-in-device!
            find-session-key-of-request make-find-session-step run-as-asker-of-request! run-as-new-visitor!
            tokens-table make-token! list-tokens revoke-token! delete-ended-tokens!

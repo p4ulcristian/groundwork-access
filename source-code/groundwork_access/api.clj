@@ -62,6 +62,7 @@
    [groundwork-access.parents :as parents]
    [groundwork-access.same-for-everyone :as same-for-everyone]
    [groundwork-access.scope-kinds :as scope-kinds]
+   [groundwork-access.device-sign-ins :as device-sign-ins]
    [groundwork-access.devices :as devices]
    [groundwork-access.sessions :as sessions]
    [groundwork-access.settings :as settings]
@@ -143,6 +144,26 @@
                [:outside-subject/person-id :uuid]
                [:outside-subject/linked-at :time/instant {:default :now}]]
    :indexes   [{:columns [[:outside-subject/person-id :ascending :nulls-last]]
+                :method :btree :ops {} :unique? false :where nil}]
+   :uniques   []
+   :checks    []
+   :references []
+   :triggers   []
+   :gates     nil
+   :on-change nil})
+
+(def device-sign-ins-table
+  "The device sign-ins in progress (start-device-sign-in!), in groundwork-access's
+   own folder: the device's handle and the approve code, only their
+   fingerprints; the code the device shows; whom it was approved as."
+  {:table     :groundwork-access/device-sign-ins
+   :columns   [[:device-sign-in/handle       :string       {:primary-key? true}]
+               [:device-sign-in/approve-code :string       {:unique? true}]
+               [:device-sign-in/user-code    :string]
+               [:device-sign-in/approved-as  :uuid         {:optional? true}]   ; nil: nobody approved it yet
+               [:device-sign-in/as-device    :boolean      {:default false}]    ; true: approved-as is a device's id
+               [:device-sign-in/ends-at      :time/instant]]
+   :indexes   [{:columns [[:device-sign-in/ends-at :ascending :nulls-last]]
                 :method :btree :ops {} :unique? false :where nil}]
    :uniques   []
    :checks    []
@@ -262,6 +283,50 @@
    Returns {:set-cookie text}."
   [pool request device-id options]
   (devices/sign-in-device! pool request device-id options))
+
+(defn start-device-sign-in!
+  "Starts signing in a device with nobody signed in (a floor tablet, a Home
+   Screen app), on the app's own route: a person signed in elsewhere will
+   approve it (approve-device-sign-in!). Returns {:user-code \"BCDF-GHJK\"
+   :approve-code text :seconds-left 300 :set-cookie text}: the device shows
+   the user code, and the approve code in a QR of the app's approve
+   address; the Set-Cookie (the cookie the settings name, with _device)
+   holds the device's handle, which is what later gets the session. Both
+   are kept only as fingerprints. The device's earlier sign-in, if any, ends."
+  [pool request settings]
+  (device-sign-ins/start! pool request settings))
+
+(defn find-device-sign-in-to-approve
+  "{:user-code :seconds-left} of the live device sign-in an approve code
+   names that nobody approved yet, for the approve page to show; nil when
+   the code is unknown, approved already or ended."
+  [pool approve-code]
+  (device-sign-ins/find-to-approve pool approve-code))
+
+(defn approve-device-sign-in!
+  "Approves the device sign-in an approve code names, once, while it is
+   live: as {:person-id id} (the device signs in as that person: the app
+   approves only as its asker) or as {:device-id id} (as a device of a
+   scope, add-device!'s, made for it). Returns its user code, nil when the
+   code is unknown, approved already or ended."
+  [pool-or-transaction approve-code as]
+  (device-sign-ins/approve! pool-or-transaction approve-code as))
+
+(defn take-device-sign-in!
+  "The device's own request, asked every few seconds: what came of the
+   sign-in its handle names. {:status :waiting :seconds-left n};
+   {:status :ended :set-cookies [..]} (unknown, ended or refused: the
+   handle's cookie deleted); or {:status :signed-in :person-id id :device? bool
+   :set-cookies [..]}: the session made (sign-in-device! for a device,
+   sign-in! with no flags for a person) and the handle's cookie deleted,
+   taken once. Options, every key written out: {:tables :session-lasts}."
+  [pool request settings options]
+  (device-sign-ins/take! pool request settings options))
+
+(defn delete-ended-device-sign-ins!
+  "Forgets the device sign-ins nobody finished; for a nightly background job. Returns how many."
+  [pool]
+  (device-sign-ins/delete-ended! pool))
 
 (defn delete-ended-sessions!
   "Forgets sessions that have ended; for a nightly background job. Returns how many."

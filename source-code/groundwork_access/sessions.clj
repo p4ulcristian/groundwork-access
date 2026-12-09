@@ -29,6 +29,8 @@
 (def ^:private delete-session            (make-query "delete_session.sql"))
 (def ^:private delete-sessions-of-person (make-query "delete_sessions_of_person.sql"))
 (def ^:private delete-ended-sessions     (make-query "delete_ended_sessions.sql"))
+(def ^:private find-sessions-of-person   (make-query "find_sessions_of_person.sql"))
+(def ^:private delete-session-of-person  (make-query "delete_session_of_person.sql"))
 
 (defn- find-days [{:keys [session-days visitor-session-days]} person-id]
   (if person-id session-days visitor-session-days))
@@ -124,6 +126,15 @@
                                 {:sessions         (postgres/run-statement! transaction delete-sessions-of-person {:session/person-id person-id})
                                  :tokens           (tokens/delete-tokens-of-person! transaction person-id)
                                  :outside-subjects (outside/delete-subjects-of-person! transaction person-id)})))
+
+(defn list-sessions [pool person-id]
+  (mapv (fn [{:session/keys [fingerprint flags renews created-at ends-at]}]
+          {:session/id fingerprint :session/flags (turn-text-into-flags flags) :session/renews? renews
+           :session/created-at created-at :session/ends-at ends-at})
+        (postgres/find-rows pool find-sessions-of-person {:session/person-id person-id})))
+
+(defn end-session! [pool person-id session-id]
+  (some? (postgres/find-one-row pool delete-session-of-person {:session/fingerprint session-id :session/person-id person-id})))
 
 (defn delete-ended-sessions! [pool]
   (postgres/run-statement! pool delete-ended-sessions {}))

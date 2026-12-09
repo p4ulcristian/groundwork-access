@@ -80,6 +80,21 @@
           (testing "signed out: the same cookie finds nobody"
             (access/sign-out! pool (make-request set-cookie "https://app.test") settings)
             (is (nil? (:groundwork-access/person-id (run-find-session step (make-request set-cookie "https://app.test")))))))
+        (testing "a person's sessions are listed, and one of them ended alone"
+          (let [first-browser  (:set-cookie (sign-in! pool anna))
+                second-browser (:set-cookie (sign-in! pool anna))
+                listed         (access/list-sessions pool anna)
+                id-of          #(cookie/turn-cookie-value-into-fingerprint (second (re-find #"app_session=([^;]+)" %)))]
+            (is (= 2 (count listed)) "both live sessions, and only those")
+            (is (= #{(id-of first-browser) (id-of second-browser)} (set (map :session/id listed))) "each by its fingerprint")
+            (is (every? #(= #{} (:session/flags %)) listed))
+            (is (false? (access/end-session! pool #uuid "b0000000-0000-4000-8000-000000000002" (id-of first-browser)))
+                "another person's session is not theirs to end")
+            (is (true? (access/end-session! pool anna (id-of first-browser))))
+            (is (nil? (:groundwork-access/person-id (run-find-session step (make-request first-browser "https://app.test")))) "that browser is signed out")
+            (is (= anna (:groundwork-access/person-id (run-find-session step (make-request second-browser "https://app.test")))) "the other one is not")
+            (is (= [(id-of second-browser)] (mapv :session/id (access/list-sessions pool anna))))
+            (access/sign-out-everywhere! pool anna)))
         (testing "a session seen again lasts :session-days from then, once :renew-after-minutes have passed"
           (let [{:keys [set-cookie]} (sign-in! pool anna)
                 find-minutes-left #(:session/minutes-left

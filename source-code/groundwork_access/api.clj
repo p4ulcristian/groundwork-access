@@ -199,6 +199,23 @@
   [pool person-id]
   (sessions/sign-out-everywhere! pool person-id))
 
+(defn list-sessions
+  "A person's live sessions, newest first: [{:session/id :session/flags
+   :session/renews? :session/created-at :session/ends-at}]. A session's id
+   is its fingerprint, the hash of its cookie, which signs nobody in; the
+   request's own is the one find-session-key-of-request names (a \"where
+   you are signed in\" page, a shop's devices)."
+  [pool person-id]
+  (sessions/list-sessions pool person-id))
+
+(defn end-session!
+  "Ends one of a person's sessions at once, by its id (list-sessions'),
+   only if it is theirs. Returns whether it ended one. Their other
+   sessions, tokens and outside subjects stay (sign-out-everywhere! ends
+   them all)."
+  [pool person-id session-id]
+  (sessions/end-session! pool person-id session-id))
+
 (defn delete-ended-sessions!
   "Forgets sessions that have ended; for a nightly background job. Returns how many."
   [pool]

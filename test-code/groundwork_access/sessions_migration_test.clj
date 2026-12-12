@@ -96,7 +96,7 @@
 (def ^:private settings
   {:cookie-name "app_session" :session-days 30 :visitor-session-days 2 :renew-after-minutes 60
    :allowed-origin "https://app.test" :secure-cookie? true
-   :token-lead "app_" :token-shown-characters 10 :token-longest-days 30 :outside-issuers []})
+   :token-lead "app_" :token-shown-characters 10 :token-longest-days 30 :grant-longest-days 30 :outside-issuers []})
 
 (def ^:private anna #uuid "a0000000-0000-4000-8000-000000000001")
 (def ^:private bob #uuid "b0000000-0000-4000-8000-000000000002")
@@ -146,8 +146,8 @@
             (is (= 1 (count (:slow plan))))
             ;; the index name is groundwork-postgres's: over 63 bytes, cut with a hash of the whole
             (is (str/starts-with? (:sql (first (:slow plan))) "CREATE INDEX CONCURRENTLY IF NOT EXISTS groundwork_access_scopes_scope__parent_kind_scope__par_9d4928b9 ON groundwork_access.scopes")))
-          @(:slow-part (postgres/migrate! pool (test-settings/declare-tables (conj today access/tokens-table access/outside-subjects-table)) [] test-settings/migrate-options))
-          (is (postgres/does-database-match-tables? pool (test-settings/declare-tables (conj today access/tokens-table access/outside-subjects-table)) [])
+          @(:slow-part (postgres/migrate! pool (test-settings/declare-tables (conj today access/tokens-table access/outside-subjects-table access/grants-table access/session-grants-table)) [] test-settings/migrate-options))
+          (is (postgres/does-database-match-tables? pool (test-settings/declare-tables (conj today access/tokens-table access/outside-subjects-table access/grants-table access/session-grants-table)) [])
               "nothing left to do; the tokens' and the outside subjects' tables made by the same plan")
           (testing "every row survives, with no flags and no visitor, pushed out when seen again, as before"
             (is (= [[anna "" nil true] [anna "" nil true] [bob "" nil true]]

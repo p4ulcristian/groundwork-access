@@ -55,7 +55,7 @@
 (def ^:private order-99 #uuid "99000000-0000-4000-8000-000000000099")
 
 (def ^:private settings {:cookie-name "app_session" :session-days 1 :visitor-session-days 1 :renew-after-minutes 60 :allowed-origin "http://app.test" :secure-cookie? false
-                         :token-lead "app_" :token-shown-characters 10 :token-longest-days 30 :outside-issuers []})
+                         :token-lead "app_" :token-shown-characters 10 :token-longest-days 30 :grant-longest-days 30 :outside-issuers []})
 
 (def ^:private answer-the-order
   {:name  :answer-the-order
@@ -110,7 +110,7 @@
 
 (defn- make-database! [pool]
   (run-sql! pool "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; DROP SCHEMA IF EXISTS groundwork_access CASCADE; DROP SCHEMA IF EXISTS groundwork_postgres CASCADE")
-  (with-out-str @(:slow-part (postgres/migrate! pool (test-settings/declare-tables-and-access (into [shops orders access/sessions-table access/tokens-table access/outside-subjects-table] access/access-tables) [shops orders] scope-kinds) [] test-settings/migrate-options)))
+  (with-out-str @(:slow-part (postgres/migrate! pool (test-settings/declare-tables-and-access (into [shops orders access/sessions-table access/grants-table access/session-grants-table access/tokens-table access/outside-subjects-table] access/access-tables) [shops orders] scope-kinds) [] test-settings/migrate-options)))
   (run-sql! pool (str "INSERT INTO shops VALUES ('" shop-7 "'), ('" shop-9 "')"))
   (run-sql! pool (str "INSERT INTO orders VALUES ('" order-42 "', '" shop-7 "'), ('" order-99 "', '" shop-9 "')"))
   (postgres/run-in-transaction! pool {:read-only? false :log nil}

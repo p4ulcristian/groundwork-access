@@ -89,6 +89,8 @@
    random part, so the list never gives most of a token away.
    :token-longest-days: the furthest a token's end date may be, in days
    from when it is made.
+   :grant-longest-days: the furthest a grant's end may be, in days from
+   when it is given (decisions/2026-12-12-a-link-that-grants-is-a-grant.md).
    :outside-issuers: the outside issuers whose bearer tokens groundwork-access
    checks, each by outside-issuer-shape; [] for none."
   [:map {:closed true}
@@ -101,6 +103,7 @@
    [:token-lead [:re #"^[A-Za-z0-9_-]+$"]]
    [:token-shown-characters pos-int?]
    [:token-longest-days pos-int?]
+   [:grant-longest-days pos-int?]
    [:outside-issuers [:vector outside-issuer-shape]]])
 
 (def ^:private flags-shape
@@ -231,6 +234,25 @@
    [:name [:string {:min 1}]]
    [:ends-at [:fn {:error/message "should be a java.time.Instant"} #(instance? java.time.Instant %)]]])
 
+(def grant-options-shape
+  "make-grant!'s options, every key required.
+   :settings: the settings (settings-shape): the longest end.
+   :tables: the app's table maps, with their :access sentences.
+   :scope-kinds: the app's (check-scope-kinds).
+   :action: the action the grant lets its holder do.
+   :row: [table-key row-id], the row it is on.
+   :ends-at: when it ends, a java.time.Instant, after now and at most
+   :grant-longest-days from now.
+   :takers: how many sessions may take it, a positive number, or :any."
+  [:map {:closed true}
+   [:settings map?]
+   [:tables [:sequential map?]]
+   [:scope-kinds map?]
+   [:action :qualified-keyword]
+   [:row [:tuple :keyword :uuid]]
+   [:ends-at [:fn {:error/message "should be a java.time.Instant"} #(instance? java.time.Instant %)]]
+   [:takers [:or pos-int? [:= :any]]]])
+
 (def leak-options-shape
   "find-leaks's options, every key required: malli's generator makes each
    handler's other params from its :params-shape.
@@ -329,6 +351,14 @@
    every problem at once."
   [options]
   (check-data-for-shape "The options" :groundwork-access/bad-options new-visitor-run-options-shape options)
+  (check-settings (:settings options))
+  options)
+
+(defn check-grant-options
+  "Returns the options, the settings in them checked too; throws with
+   every problem at once."
+  [options]
+  (check-data-for-shape "The options" :groundwork-access/bad-options grant-options-shape options)
   (check-settings (:settings options))
   options)
 

@@ -55,6 +55,15 @@
     (cond
       (#{:anyone :signed-in} to) nil
 
+      (sentences/is-granted-word? to)
+      (concat
+       (when-not (= [:uuid] (mapv #(sentences/find-column-type table %) (sentences/find-primary-key-columns table)))
+         [(str where ": " (pr-str to) " needs " (:table table) " to have one :uuid primary key, the row a grant is on")])
+       (when (and (vector? to) (not= 2 (count to)))
+         [(str where ": [:granted <action>] names one action, the grant's")])
+       (when (and (vector? to) (= 2 (count to)) (not (scope-kinds/find-kind-of-action scope-kinds (second to))))
+         [(str where ": " (second to) " is no scope kind's action")]))
+
       (and (vector? to) (= :system (first to)) (= 2 (count to)))
       (when-not (and (simple-keyword? (second to)) (re-matches #"[a-z0-9-]+" (name (second to))))
         [(str where ": [:system " (pr-str (second to)) "] names a system actor by a keyword without a namespace, like :email")])
@@ -121,6 +130,8 @@
        (when-not (contains? via :to) [(str where ": :via needs :to, who must hold on the related row")])
        (when (and (vector? to) (= :system (first to)))
          [(str where ": a :via's :to is who asks through the related row; a system actor is named by the sentence's own :to")])
+       (when (= :granted to)
+         [(str where ": a :via's :granted names the action granted on the related row, [:granted <action>]")])
        (when (contains? via :to) (find-who-problems (str where ", on the related row") to action other place))
        (when (and (vector? to) (= :member (first to)) (not= 3 (count to)))
          [(str where ": a :via's [:member …] names the action held on the related row, [:member " (second to) " <action>]")])
@@ -131,7 +142,7 @@
          [(str where ": " (:table row-table) " needs an index on " (vec (keys match)) ", what the via matches")])
        (when (and (every? theirs (vals match)) (not (is-indexed? other (vals match))))
          [(str where ": " table " needs an index on " (vec (vals match)) ", what the via matches")])
-       (let [who-column (when (and (vector? to) (sentences/is-column-word? (second to))) (second to))]
+       (let [who-column (when (and (vector? to) (not (sentences/is-granted-word? to)) (sentences/is-column-word? (second to))) (second to))]
          (when (and who-column (contains? theirs who-column) (not (is-indexed? other [who-column])))
            [(str where ": " table " needs an index on [" who-column "], the via's who")]))))))
 
@@ -315,7 +326,8 @@
     (when (seq vias)
       {:columns (vec (sort-by str (distinct (concat (mapcat vals (map :match vias))
                                                     (keep #(let [to (:to %)]
-                                                             (when (and (vector? to) (sentences/is-column-word? (second to)))
+                                                             (when (and (vector? to) (not (sentences/is-granted-word? to))
+                                                                        (sentences/is-column-word? (second to)))
                                                                (second to)))
                                                           vias)))))
        :whens   (vec (distinct (keep :when vias)))})))

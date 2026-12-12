@@ -23,6 +23,15 @@
                     holding actions))
           {} actions-by-scope))
 
+(defn- turn-grants-into-granted
+  "{\"designs/give user-designs\" [\"row id\" …]} from #{[action table row-id] …}:
+   what groundwork_access.find_granted_rows(action, table) reads
+   (decisions/2026-12-12-a-link-that-grants-is-a-grant.md)."
+  [grants]
+  (reduce (fn [granted [action table row-id]]
+            (update granted (str (subs (str action) 1) " " (subs (str table) 1)) (fnil conj []) (str row-id)))
+          {} grants))
+
 (def telling-shape
   "What Postgres is told besides who asks, every key required.
    :acting: the one action a handler's steps act as, or :every-action
@@ -40,8 +49,9 @@
 (defn turn-asker-into-text
   "The asker as groundwork_access.asking's JSON: the person (or, for nobody signed
    in, the visitor), the session's flags, the action acted as (or every
-   action), and the scopes holding each action."
-  [{:keys [person-id visitor-id session-flags]} {:keys [acting holding] :as telling}]
+   action), the scopes holding each action, and the rows the session holds
+   a grant on, by action and table (an asker without :grants holds none)."
+  [{:keys [person-id visitor-id session-flags grants]} {:keys [acting holding] :as telling}]
   (when-not (is-telling? telling)
     (throw (ex-info (str "What Postgres is told has problems: " (pr-str (malli-error/humanize (malli/explain telling-shape telling))))
                     {:type :groundwork-access/bad-telling :telling telling})))
@@ -51,7 +61,8 @@
     :flags        (vec (sort (map name session-flags)))
     :every_action (= :every-action acting)
     :acting       (when-not (= :every-action acting) (subs (str acting) 1))
-    :holding      (turn-actions-into-holding holding)}))
+    :holding      (turn-actions-into-holding holding)
+    :granted      (turn-grants-into-granted grants)}))
 
 (defn set-asking!
   "Tells Postgres, for this transaction, who is asking, and what counts

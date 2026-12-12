@@ -13,7 +13,7 @@
 (def ^:private port (some-> (System/getenv "ACCESS_TEST_PORT") parse-long))
 
 (def ^:private settings {:cookie-name "app_session" :session-days 30 :visitor-session-days 2 :renew-after-minutes 60 :allowed-origin "https://app.test" :secure-cookie? true
-                         :token-lead "app_" :token-shown-characters 10 :token-longest-days 30 :outside-issuers []})
+                         :token-lead "app_" :token-shown-characters 10 :token-longest-days 30 :grant-longest-days 30 :outside-issuers []})
 
 (def ^:private scope-kinds
   (access/check-scope-kinds
@@ -43,7 +43,7 @@
           step (access/make-find-session-step pool settings)]
       (try
         (postgres/run-statement! pool (postgres/make-query-from-sql-text "test" "DROP SCHEMA IF EXISTS groundwork_access CASCADE; DROP SCHEMA IF EXISTS groundwork_postgres CASCADE") {})
-        (with-out-str @(:slow-part (postgres/migrate! pool (test-settings/declare-tables (into [access/sessions-table access/tokens-table access/outside-subjects-table access/device-sign-ins-table] access/access-tables)) [] test-settings/migrate-options)))
+        (with-out-str @(:slow-part (postgres/migrate! pool (test-settings/declare-tables (into [access/sessions-table access/grants-table access/session-grants-table access/tokens-table access/outside-subjects-table access/device-sign-ins-table] access/access-tables)) [] test-settings/migrate-options)))
         (testing "as the person who approves it"
           (let [{:keys [user-code approve-code set-cookie seconds-left]} (access/start-device-sign-in! pool {:headers {}} settings)]
             (is (re-matches #"[A-Z]{4}-[A-Z]{4}" user-code))

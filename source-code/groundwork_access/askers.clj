@@ -26,6 +26,7 @@
    [clojure.string :as str]
    [groundwork-postgres.api :as postgres]
    [groundwork-access.asking :as asking]
+   [groundwork-access.grants :as grants]
    [groundwork-access.cookie :as cookie]
    [groundwork-access.origin :as origin]
    [groundwork-access.outside :as outside]
@@ -37,7 +38,7 @@
   (:import
    (java.util UUID)))
 
-(def ^:private nobody {:person-id nil :visitor-id nil :session-flags #{}})
+(def ^:private nobody {:person-id nil :visitor-id nil :session-flags #{} :grants #{}})
 
 (def ^:private not-from-the-app
   {:reason :groundwork-access/not-allowed :because "This request didn't come from the app's own pages."})
@@ -65,7 +66,7 @@
                  :because (str "An outside token was refused: no sign-in linked its subject at " (name issuer-name) " to a person.")}}
 
       :else
-      {:asker {:person-id person-id :visitor-id nil :session-flags #{}} :token-id nil :outside-issuer issuer-name})))
+      {:asker {:person-id person-id :visitor-id nil :session-flags #{} :grants #{}} :token-id nil :outside-issuer issuer-name})))
 
 (defn find-token-text
   "The text of the request's Authorization: Bearer header, or nil. Any
@@ -96,7 +97,7 @@
 
       token-text
       (if-let [{:token/keys [id person-id]} (tokens/find-live-token pool-or-transaction token-text)]
-        {:asker {:person-id person-id :visitor-id nil :session-flags #{}} :token-id id :outside-issuer nil}
+        {:asker {:person-id person-id :visitor-id nil :session-flags #{} :grants #{}} :token-id id :outside-issuer nil}
         (assoc no-proof :asker nobody))
 
       (not (origin/does-request-come-from-allowed-origin? request allowed-origin))
@@ -106,17 +107,19 @@
       (assoc no-proof :asker (sessions/find-session-asker! pool-or-transaction request settings)))))
 
 (defn put-asker-into-context
-  "The context with the asker at :groundwork-access/person-id, :groundwork-access/visitor-id and
-   :groundwork-access/session-flags, the proof they asked by at :groundwork-access/token-id (the
+  "The context with the asker at :groundwork-access/person-id, :groundwork-access/visitor-id,
+   :groundwork-access/session-flags and :groundwork-access/grants (the grants its session
+   holds, #{[action table row-id] …}), the proof they asked by at :groundwork-access/token-id (the
    token's id, nil for none) and :groundwork-access/outside-issuer (the outside
    issuer's name, nil for none), and the person (and the token or the
    issuer) or the visitor added to the message's log, so every line the
    later steps write says who asked."
-  [context {:keys [person-id visitor-id session-flags]} {:keys [token-id outside-issuer]}]
+  [context {:keys [person-id visitor-id session-flags grants]} {:keys [token-id outside-issuer]}]
   (cond-> (assoc context
                  :groundwork-access/person-id person-id
                  :groundwork-access/visitor-id visitor-id
                  :groundwork-access/session-flags session-flags
+                 :groundwork-access/grants (or grants #{})
                  :groundwork-access/token-id token-id
                  :groundwork-access/outside-issuer outside-issuer)
     person-id  (update :groundwork-steps/log logs/with-context (cond-> {:person-id person-id}
@@ -228,3 +231,40 @@
 (defn revoke-token! [pool request settings token-id]
   (let [{{:keys [person-id]} :asker} (find-asker-or-throw pool request settings)]
     (boolean (and person-id (tokens/delete-token-of-person! pool person-id token-id)))))
+
+;; -----------------------------------------------------------------------------
+;; Grants (decisions/2026-12-12-a-link-that-grants-is-a-grant.md)
+
+(defn- find-giver-or-throw
+  "The request's asker, who gives a grant: a person or a visitor by their
+   session. Nobody, a token's call (a grant would outlive the token's
+   revocation) and a session with flags (the grant's holder would shed
+   them) give none: :groundwork-access/no-grant-for-asker."
+  [transaction request settings]
+  (let [{:keys [asker token-id outside-issuer]} (find-asker-or-throw transaction request settings)
+        {:keys [person-id visitor-id session-flags]} asker
+        refuse (fn [reason because] (throw (ex-info because {:type :groundwork-access/no-grant-for-asker :reason reason})))]
+    (cond
+      (and (nil? person-id) (nil? visitor-id)) (refuse :nobody "Nobody gives a grant: a person or a visitor by their session does")
+      token-id                                 (refuse :token "A token gives no grant: the grant would outlive its revocation")
+      outside-issuer                           (refuse :outside-token "An outside issuer's token gives no grant")
+      (seq session-flags)                      (refuse :session-flags (str "A session with flags gives no grant: its holder would shed them " (pr-str session-flags)))
+      :else                                    asker)))
+
+(defn make-grant!
+  "A grant given by the request's asker, in the caller's transaction:
+   {:grant-id :text :ends-at}, the text shown this once; nil when the
+   giver doesn't hold the action on the row."
+  [transaction request {:keys [settings] :as options}]
+  (grants/insert-grant! transaction (find-giver-or-throw transaction request settings) options))
+
+(defn list-grants [pool request settings]
+  (let [{:keys [person-id visitor-id]} (:asker (find-asker-or-throw pool request settings))]
+    (if (or person-id visitor-id)
+      (grants/list-grants-of-giver pool {:person-id person-id :visitor-id visitor-id})
+      [])))
+
+(defn revoke-grant! [pool request settings grant-id]
+  (let [{:keys [person-id visitor-id]} (:asker (find-asker-or-throw pool request settings))]
+    (boolean (and (or person-id visitor-id)
+                  (grants/delete-grant-of-giver! pool {:person-id person-id :visitor-id visitor-id} grant-id)))))

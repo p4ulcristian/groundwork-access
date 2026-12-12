@@ -13,6 +13,7 @@
            add-device! rename-device! find-device list-devices remove-device! sign-in-device!
            find-session-key-of-request make-find-session-step run-as-asker-of-request! run-as-new-visitor!
            tokens-table make-token! list-tokens revoke-token! delete-ended-tokens!
+           grants-table session-grants-table make-grant! take-grant! list-grants revoke-grant! delete-ended-grants!
            ;; what may they do
            access-tables access-move-from-v0-7 check-scope-kinds does-action-only-read? list-reads-the-same-for-everyone add-scope!
            add-role! rename-role! set-role-actions! remove-role! list-roles

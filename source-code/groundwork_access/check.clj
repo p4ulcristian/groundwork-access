@@ -223,23 +223,27 @@
 (defn does-way-hold?
   "Whether one way of having an action (sentences/find-way-of-sentence)
    holds for the asker: open to anyone, to anyone signed in, to a
-   visitor, or to someone holding an action somewhere."
-  [way {:groundwork-access/keys [person-id visitor-id actions]}]
+   visitor, to someone holding an action somewhere, or to a session
+   holding a grant of the action (on some row: the row is the gates')."
+  [way {:groundwork-access/keys [person-id visitor-id actions grants]}]
   (cond (= :anyone way)    true
         (= :signed-in way) (some? person-id)
         (= :visitor way)   (and (nil? person-id) (some? visitor-id))
         (and (vector? way) (= :system (first way))) false
+        (and (vector? way) (= :granted (first way))) (boolean (some #(= (second way) (first %)) grants))
         (vector? way)      (boolean (some #(contains? % (second way)) (vals actions)))
         :else              false))
 
 (defn find-counted-ways
   "The ways of having the action that count for a handler acting where
    :scope says: the open ones, and holding the action itself somewhere
-   ([:holds action]); for :no-scope the open ones only. [:holds
-   other-action], a [:member … other-action] sentence's way, gives rows,
-   never the action."
+   ([:holds action]); for :no-scope the open ones only. A grant of the
+   action itself ([:granted action]) needs no scope, so it counts for
+   every handler. [:holds other-action] and [:granted other-action] give
+   rows, never the action."
   [ways scope action]
   (set (filter #(or (contains? open-ways %)
+                    (= [:granted action] %)
                     (and (not= :no-scope scope) (= [:holds action] %)))
                ways)))
 
@@ -302,7 +306,7 @@
                         :ways         (get (sentences/find-ways-of-actions tables) action #{}))
         readable (when (seq marks) (rows-of/make-readable-queries marks tables (find-reads-of-action conditions action) action))]
     {:name  :groundwork-access/check
-     :enter (fn [{:groundwork-access/keys [transaction person-id visitor-id session-flags actions] :as context}]
+     :enter (fn [{:groundwork-access/keys [transaction person-id visitor-id session-flags grants actions] :as context}]
               (let [{:keys [answer scopes]} (cond record         (check-record prepared handler context)
                                                   (vector? scope) (check-named-scope prepared handler context)
                                                   :else           (check-ways prepared handler context))]
@@ -310,7 +314,7 @@
                   (steps/refuse context (find-refusal-reason answer person-id) nil)
                   ;; from here on, Postgres hears only the handler's action, in its scopes
                   (let [telling (acting/make-telling needs action scopes actions)]
-                    (asking/set-asking! transaction {:person-id person-id :visitor-id visitor-id :session-flags session-flags} telling)
+                    (asking/set-asking! transaction {:person-id person-id :visitor-id visitor-id :session-flags session-flags :grants grants} telling)
                     ;; every marked param a row the action reads there, before any step
                     (if (and (seq marks)
                              (not-every? :readable? (rows-of/find-readable transaction readable
@@ -353,10 +357,10 @@
   (let [read-only? (does-action-only-read? setup action)]
     (fn [run context]
       (run-in-question-transaction! pool find-session-step context
-                                    (fn [transaction {:groundwork-access/keys [person-id visitor-id session-flags] :as context}]
+                                    (fn [transaction {:groundwork-access/keys [person-id visitor-id session-flags grants] :as context}]
                                       ;; the check reads with every action; it then tells only the handler's
                                       (let [actions (asking/set-asking-with-every-action! transaction scope-kinds
-                                                                                          {:person-id person-id :visitor-id visitor-id :session-flags session-flags}
+                                                                                          {:person-id person-id :visitor-id visitor-id :session-flags session-flags :grants grants}
                                                                                           read-only?)]
                                         ;; the answer without the fields this asker doesn't see, before it leaves
                                         (hidden-fields/hide-in-answer (run (assoc context :groundwork-access/actions actions))

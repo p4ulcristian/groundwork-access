@@ -68,6 +68,7 @@
   [to action table row actions-by-scope {:keys [tables-by-key scope-kinds transaction person-id]} holds?]
   (cond
     (#{:anyone :signed-in} to) {:says to :holds? holds?}
+    (sentences/is-granted-word? to) {:says to :holds? holds? :needs-a-grant-of (sentences/find-granted-action to action)}
     (= :system (first to)) {:says to :holds? holds? :system (second to)}
     (= :me (first to))
     {:says to :holds? holds? :column (second to) :value (get row (second to))

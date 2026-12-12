@@ -76,7 +76,7 @@
 
 (def ^:private settings {:cookie-name "app_session" :session-days 1 :visitor-session-days 1 :renew-after-minutes 60
                          :allowed-origin "http://app.test" :secure-cookie? false
-                         :token-lead "app_" :token-shown-characters 10 :token-longest-days 30 :outside-issuers []})
+                         :token-lead "app_" :token-shown-characters 10 :token-longest-days 30 :grant-longest-days 30 :outside-issuers []})
 
 (def ^:private no-session-step {:name :no-session :enter identity})
 
@@ -125,7 +125,7 @@
           ask      #(ask-as handlers %1 %2)]
       (try
         (run-sql! pool "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; DROP SCHEMA IF EXISTS groundwork_access CASCADE; DROP SCHEMA IF EXISTS groundwork_postgres CASCADE")
-        (with-out-str @(:slow-part (postgres/migrate! pool (test-settings/declare-tables (into [shops access/sessions-table access/tokens-table access/outside-subjects-table] access/access-tables)) [] test-settings/migrate-options)))
+        (with-out-str @(:slow-part (postgres/migrate! pool (test-settings/declare-tables (into [shops access/sessions-table access/grants-table access/session-grants-table access/tokens-table access/outside-subjects-table] access/access-tables)) [] test-settings/migrate-options)))
         (postgres/run-in-transaction! pool {:read-only? false :log nil}
           (fn [transaction]
             (access/add-scope! transaction scope-kinds :shop shop-9 paul nil)

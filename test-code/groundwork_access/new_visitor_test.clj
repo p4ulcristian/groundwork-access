@@ -41,7 +41,7 @@
 (def ^:private anna #uuid "00000000-0000-4000-8000-00000000000a")
 
 (def ^:private settings {:cookie-name "app_session" :session-days 1 :visitor-session-days 1 :renew-after-minutes 60 :allowed-origin "http://app.test" :secure-cookie? false
-                         :token-lead "app_" :token-shown-characters 10 :token-longest-days 30 :outside-issuers []})
+                         :token-lead "app_" :token-shown-characters 10 :token-longest-days 30 :grant-longest-days 30 :outside-issuers []})
 
 (def ^:private asking-visitor (postgres/make-query-from-sql-text "the asking visitor" "SELECT groundwork_access.find_asking_visitor() AS asking__visitor"))
 (def ^:private insert-cart (postgres/make-query-from-sql-text "insert cart" "INSERT INTO carts (cart__visitor_id) VALUES (param('cart/visitor-id'))"))
@@ -51,7 +51,7 @@
 (defn- make-database! [owner-pool]
   (run-sql! owner-pool "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; DROP SCHEMA IF EXISTS groundwork_access CASCADE; DROP SCHEMA IF EXISTS groundwork_postgres CASCADE")
   (run-sql! owner-pool "DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'groundwork_access_app') THEN CREATE ROLE groundwork_access_app LOGIN; END IF; END $$")
-  (let [tables (into (access/put-gates-on-tables [shops carts] scope-kinds) (conj access/access-tables access/sessions-table access/tokens-table access/outside-subjects-table))]
+  (let [tables (into (access/put-gates-on-tables [shops carts] scope-kinds) (conj access/access-tables access/sessions-table access/grants-table access/session-grants-table access/tokens-table access/outside-subjects-table))]
     (with-out-str @(:slow-part (postgres/migrate! owner-pool (test-settings/declare-tables-and-access tables [shops carts] scope-kinds) [] test-settings/migrate-options)))
     (postgres/grant-tables-to-role! owner-pool tables "groundwork_access_app")))
 

@@ -7,8 +7,8 @@
    - it acts :scope :no-scope (no scope of anyone's: only open sentences count),
    - its action only reads (its kind says #{:read}),
    - a sentence gives its action :to :anyone,
-   - and none gives it to :signed-in, or to [:me …] (a person or a visitor):
-     those would add the asker's own rows.
+   - and none gives it to :signed-in, to [:me …] (a person or a visitor),
+     or to a grant's holder (:granted): those would add the asker's own rows.
 
    [:member …] and [:system …] sentences don't count for a :no-scope handler
    (groundwork-access.check/find-counted-ways), so they change nothing here.
@@ -29,7 +29,8 @@
     (boolean (and (= :no-scope scope)
                   (scope-kinds/does-action-only-read? scope-kinds action)
                   (contains? ways :anyone)
-                  (not-any? ways-of-an-asker ways)))))
+                  (not-any? ways-of-an-asker ways)
+                  (not-any? #(and (vector? %) (= :granted (first %))) ways)))))
 
 (defn list-reads-the-same-for-everyone
   "The keys of the handlers whose answer is the same whoever asks, sorted."

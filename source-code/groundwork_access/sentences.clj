@@ -20,7 +20,12 @@
           one scope of a kind that has exactly one), either with a third
           element, the action they must hold there (the sentence's own
           unless said), [:me column] (the person the column names, or the
-          visitor, when it is the table's :visitor column)
+          visitor, when it is the table's :visitor column), :granted (the
+          asker's session holds a live grant of the sentence's action on
+          this row; decisions/2026-12-12-a-link-that-grants-is-a-grant.md)
+          or [:granted action] (of that action: another one gives the
+          rows, never the sentence's action; in a :via, always written
+          out, a via's function serving every action)
    :only  which of the action's operations the sentence allows on this
           table: :all-of-the-action (every one its kind declares), or a
           set of them, #{:read} (written out on every sentence)
@@ -169,11 +174,27 @@
   [to action]
   (or (get to 2) action))
 
+(defn is-granted-word?
+  "Whether a who word is :granted or [:granted action]."
+  [to]
+  (or (= :granted to) (and (vector? to) (= :granted (first to)))))
+
+(defn find-granted-action
+  "The action a :granted word needs a grant of: [:granted action]'s, or
+   the sentence's own for :granted."
+  [to action]
+  (if (vector? to) (second to) action))
+
 (defn turn-who-into-sql
   "A who word as SQL over the table's own columns."
   [to action table {:keys [tables-by-key scope-kinds]}]
   (cond
     (= :anyone to)    "true"
+    (is-granted-word? to)
+    (str (column-name (first (find-primary-key-columns table)))
+         " = ANY ((SELECT groundwork_access.find_granted_rows("
+         (postgres/quote-text (turn-keyword-into-text (find-granted-action to action))) ", "
+         (postgres/quote-text (turn-keyword-into-text (:table table))) "))::uuid[])")
     (= :signed-in to) "(SELECT groundwork_access.find_asking_person()) IS NOT NULL"
     (= :member (first to))
     (let [[_ x] to
@@ -268,7 +289,8 @@
    (decisions/2026-11-09-the-check-counts-an-action-held-only-by-the-persons-roles.md)."
   [{:keys [to via]} action]
   (let [who (if via (:to via) to)]
-    (not (and (vector? who) (= :member (first who)) (not= action (find-held-action who action))))))
+    (not (or (and (vector? who) (= :member (first who)) (not= action (find-held-action who action)))
+             (and (is-granted-word? who) (not= action (find-granted-action who action)))))))
 
 (defn is-system-sentence?
   "Whether a sentence gives its actions to a named system actor."
@@ -278,10 +300,12 @@
 (defn find-way-of-who
   "How a who word can be had without a row to look at: :anyone,
    :signed-in, :visitor (a [:me …] of a visitor column), [:holds action]
-   (a member holding that action somewhere), or [:system name] (only the
-   named system actor, never a person or a visitor)."
+   (a member holding that action somewhere), [:granted action] (a session
+   holding a grant of that action, on some row), or [:system name] (only
+   the named system actor, never a person or a visitor)."
   [to action table]
   (cond (= :anyone to)       :anyone
+        (is-granted-word? to) [:granted (find-granted-action to action)]
         (= :signed-in to)    :signed-in
         (= :system (first to)) to
         (= :me (first to))   (if (= (second to) (find-visitor-column table)) :visitor :signed-in)

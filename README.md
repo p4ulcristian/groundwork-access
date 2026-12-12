@@ -53,10 +53,13 @@ step's lines say who asked
 | who | `device-sign-ins-table` `start-device-sign-in!` `find-device-sign-in-to-approve` `approve-device-sign-in!` `take-device-sign-in!` `delete-ended-device-sign-ins!` | signing a device in by a code someone signed in approves: the device shows a short code and a QR of the approve code, its handle in a cookie of its own; approved as a person or as a device (`add-device!`'s); the device's request takes it once and gets the session; codes kept as fingerprints, five minutes ([why](decisions/2026-12-09-a-device-is-signed-in-by-a-code-someone-signed-in-approves.md)) |
 | who | `make-token!` `list-tokens` `revoke-token!` | a token for the request's signed-in person (a session without flags; not a token): its text shown once, only its SHA-256 kept, a name and an end date required; their live tokens listed (never the text); one ended at once ([why](decisions/2026-10-23-doorman-owns-tokens-and-only-sign-in-names-a-person.md)) |
 | who | `delete-ended-tokens!` | forgets ended tokens; for a nightly background job |
+| who | `grants-table` `session-grants-table` | its tables for grants, `groundwork_access.grants` (never a grant's text: its SHA-256, the giver, the action, the table and row, the takers left, the end) and `groundwork_access.session_grants` (which session holds which), as maps for groundwork-postgres |
+| who | `make-grant!` `take-grant!` `list-grants` `revoke-grant!` | a link that lets its holder do one action on one row: given by the request's asker (a person or a visitor by their session; nobody, a token and a flagged session give none) in the app's own transaction, only on a row they hold the action on by the sentences, its text (26 characters of base32, for a QR in capitals) shown once; taken by the request's session (a visitor's started for one without), which holds it from then on, `:takers` sessions at most; the giver's listed and revoked at once; carried through sign-in ([why](decisions/2026-12-12-a-link-that-grants-is-a-grant.md)) |
+| who | `delete-ended-grants!` | forgets ended grants; for a nightly background job |
 | who | `start-visitor-session!` | a session for a visitor, on the app's own route: its id, which the rows kept for them name, and the Set-Cookie text |
 | who | `delete-ended-sessions!` | forgets ended sessions; for a nightly background job |
 | who | `make-find-session-step` | the step first in a handler: who asks, by a bearer token (no Origin check; no session flags), an outside issuer's token (checked by its keys; a failed check `:groundwork-access/token-refused`) or the session cookie (the Origin checked), a cookie and a token at once refused; `:groundwork-access/person-id`, `:groundwork-access/visitor-id`, `:groundwork-access/session-flags`, `:groundwork-access/token-id` and `:groundwork-access/outside-issuer` in the context ([why](decisions/2026-10-27-a-handler-sees-which-token-asked.md)), the person (and token or issuer) or visitor in `:groundwork-steps/log`; in a handler, looked up in the question's own transaction, its first statement ([why](decisions/2026-10-27-the-session-is-looked-up-in-the-questions-own-transaction.md)) |
-| who | `run-as-asker-of-request!` | `(f transaction asker)` as the asker groundwork-access finds in a request, by the step's rules, outside a message (the app's own route, a page), looked up once in that transaction and handed to `f` (`{:person-id :visitor-id :session-flags :token-id :outside-issuer}`): held by the gates as a message's steps are ([why](decisions/2026-10-27-run-as-asker-of-request-hands-f-the-asker-it-found.md)) |
+| who | `run-as-asker-of-request!` | `(f transaction asker)` as the asker groundwork-access finds in a request, by the step's rules, outside a message (the app's own route, a page), looked up once in that transaction and handed to `f` (`{:person-id :visitor-id :session-flags :grants :token-id :outside-issuer}`): held by the gates as a message's steps are ([why](decisions/2026-10-27-run-as-asker-of-request-hands-f-the-asker-it-found.md)) |
 | who | `run-as-new-visitor!` | `(f transaction visitor-id)` as a visitor groundwork-access makes for it (a fresh id, no session), for a request with no asker only (one in another site's frame, which keeps no cookie); one with a person, a visitor session or a token throws `:groundwork-access/request-has-asker` ([why](decisions/2026-11-17-a-request-with-no-asker-may-run-as-a-new-visitor.md)) |
 | who | `find-session-key-of-request` | a hash of the request's token, else its session cookie, for rate limits |
 | what | `access-tables` | its tables, `groundwork_access.scopes` `groundwork_access.roles` `groundwork_access.role_actions` `groundwork-access.memberships` `groundwork_access.membership_roles` |
@@ -122,6 +125,7 @@ The text in the SQL the sentences make is quoted by groundwork-postgres's
    :token-lead           "shop_"                    ; a token's text starts with it, then 43 random characters
    :token-shown-characters 11                       ; the list shows a token's first 11: the lead and 6 more
    :token-longest-days   365                        ; a token ends at most this far from when it is made
+   :grant-longest-days   30                         ; a grant ends at most this far from when it is given
    :outside-issuers      [{:name     :workos       ; [] for none
                            :issuer   "https://auth.shop.example"                    ; a token's iss, exactly
                            :keys-at  [:discovery "https://auth.shop.example/.well-known/oauth-authorization-server"]   ; or [:jwks address]
@@ -180,7 +184,7 @@ The text in the SQL the sentences make is quoted by groundwork-postgres's
 
 ;; the deploy, as the role that owns the tables
 (let [tables (into (access/put-gates-on-tables app-tables scope-kinds)
-                   (conj access/access-tables access/sessions-table access/tokens-table access/outside-subjects-table))]
+                   (conj access/access-tables access/sessions-table access/grants-table access/session-grants-table access/tokens-table access/outside-subjects-table))]
   (postgres/migrate! owner-pool {:tables tables :extensions []
                                :functions (into access/function-files       ; groundwork-postgres makes these before the gates:
                                                 (access/make-access-functions app-tables scope-kinds))   ; they call them
@@ -280,6 +284,9 @@ roles, [why](decisions/2026-11-09-the-check-counts-an-action-held-only-by-the-pe
 the table's `:visitor` column), `[:system name]` (a named system actor,
 `run-as-system!`, never a person;
 [why](decisions/2026-10-23-a-named-system-actor-is-allowed-what-its-sentences-give-it.md)),
+`:granted` (the asker's session holds a live grant of the sentence's
+action on this row, `make-grant!`; the table has one uuid primary key)
+or `[:granted action]` (of that action; in a `:via`, always so written),
 or `:via {…}` instead of `:to`; `:when` is
 `[:= col v]`, `[:not= col v]`, `[:in col [vs]]`, `[:none col]` (not set),
 `[:some col]` (set; [why](decisions/2026-10-23-a-when-may-say-a-column-is-set.md)), `[:and …]`,

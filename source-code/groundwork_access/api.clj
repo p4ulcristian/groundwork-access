@@ -56,6 +56,7 @@
    [groundwork-access.conditions :as conditions]
    [groundwork-access.explain :as explain]
    [groundwork-access.functions :as functions]
+   [groundwork-access.grants :as grants]
    [groundwork-access.leaks :as leaks]
    [groundwork-access.memberships :as memberships]
    [groundwork-access.my-actions :as my-actions]
@@ -125,6 +126,56 @@
    :indexes   [{:columns [[:token/person-id :ascending :nulls-last]]
                 :method :btree :ops {} :unique? false :where nil}
                {:columns [[:token/ends-at :ascending :nulls-last]]
+                :method :btree :ops {} :unique? false :where nil}]
+   :uniques   []
+   :checks    []
+   :references []
+   :triggers   []
+   :gates     nil
+   :on-change nil})
+
+(def grants-table
+  "The grants people and visitors gave, in groundwork-access's own folder
+   (decisions/2026-12-12-a-link-that-grants-is-a-grant.md): never their
+   text, its SHA-256 (:grant/fingerprint); the giver (a person, or a
+   visitor); the action, the table (its key as text) and the row it is on;
+   how many more sessions may take it (nil: any number); the end."
+  {:table     :groundwork-access/grants
+   :columns   [[:grant/id           :uuid         {:primary-key? true}]
+               [:grant/fingerprint  :string       {:unique? true}]
+               [:grant/person-id    :uuid         {:optional? true}]   ; nil: a visitor's
+               [:grant/visitor-id   :uuid         {:optional? true}]   ; nil: a person's
+               [:grant/action       :string]
+               [:grant/table        :string]
+               [:grant/row-id       :uuid]
+               [:grant/takers-left  :int          {:optional? true}]   ; nil: any number of sessions
+               [:grant/created-at   :time/instant {:default :now}]
+               [:grant/ends-at      :time/instant]]
+   :indexes   [{:columns [[:grant/person-id :ascending :nulls-last]]
+                :method :btree :ops {} :unique? false :where nil}
+               {:columns [[:grant/visitor-id :ascending :nulls-last]]
+                :method :btree :ops {} :unique? false :where nil}
+               {:columns [[:grant/ends-at :ascending :nulls-last]]
+                :method :btree :ops {} :unique? false :where nil}]
+   :uniques   []
+   :checks    []
+   :references []
+   :triggers   []
+   :gates     nil
+   :on-change nil})
+
+(def session-grants-table
+  "Which session holds which grant, in groundwork-access's own folder: the
+   session that took it (take-grant!); gone with the session or the grant."
+  {:table     :groundwork-access/session-grants
+   :columns   [[:session-grant/session-fingerprint :string
+                {:primary-key? true
+                 :references {:to :session/fingerprint :on-delete :cascade :on-update :refuse :checked-at :statement}}]
+               [:session-grant/grant-id :uuid
+                {:primary-key? true
+                 :references {:to :grant/id :on-delete :cascade :on-update :refuse :checked-at :statement}}]
+               [:session-grant/taken-at :time/instant {:default :now}]]
+   :indexes   [{:columns [[:session-grant/grant-id :ascending :nulls-last]]
                 :method :btree :ops {} :unique? false :where nil}]
    :uniques   []
    :checks    []
@@ -369,6 +420,54 @@
   "Forgets tokens that have ended; for a nightly background job. Returns how many."
   [pool]
   (tokens/delete-ended-tokens! pool))
+
+(defn make-grant!
+  "A grant: a link that lets its holder do one action on one row
+   (decisions/2026-12-12-a-link-that-grants-is-a-grant.md). Given by the
+   request's asker, a person or a visitor by their session (nobody, a
+   token's call and a session with flags throw
+   :groundwork-access/no-grant-for-asker), in the caller's `transaction`
+   (the app's handler's, where the row it names may be new): {:grant-id
+   :text :ends-at}, the text (26 characters of RFC 4648 base32) shown this
+   once, the table keeping its SHA-256. nil when the giver doesn't hold the
+   action on the row by the sentences (as the giver, with every action and
+   no grant of their own: a grant is never given on). options, every key
+   required, checked first: {:settings :tables :scope-kinds :action
+   :row [table-key row-id] :ends-at instant :takers n-or-:any}; a grant
+   of an action no sentence gives :granted on that table throws
+   :groundwork-access/bad-grant, an end past :grant-longest-days
+   :groundwork-access/bad-grant-end."
+  [transaction request options]
+  (askers/make-grant! transaction request (settings/check-grant-options options)))
+
+(defn take-grant!
+  "The request's session takes the grant of `text` (any case): from now
+   on its asker holds it, and :to :granted sentences give the action on its
+   row. {:grant-id :action :table :row-id :ends-at :set-cookie}: :set-cookie
+   the new visitor session's when the request had no session (send it),
+   nil otherwise. nil for a text that is no live grant, one whose :takers
+   are used up, or a request by a token. Checks the settings first."
+  [pool request settings text]
+  (sessions/take-grant! pool request (settings/check-settings settings) text))
+
+(defn list-grants
+  "The grants the request's asker (a person or a visitor) gave that
+   haven't ended, newest first, never their text: [{:grant-id :action
+   :table :row-id :takers-left :held-by :created-at :ends-at}]; [] for
+   nobody. Checks the settings first."
+  [pool request settings]
+  (askers/list-grants pool request (settings/check-settings settings)))
+
+(defn revoke-grant!
+  "Ends one grant the request's asker gave, at once: every session holding
+   it lets go. Whether it was theirs and there. Checks the settings first."
+  [pool request settings grant-id]
+  (askers/revoke-grant! pool request (settings/check-settings settings) grant-id))
+
+(defn delete-ended-grants!
+  "Forgets grants that have ended; for a nightly background job. Returns how many."
+  [pool]
+  (grants/delete-ended-grants! pool))
 
 (defn find-session-key-of-request
   "A key that tells one asker apart from another, without a database read:
@@ -767,12 +866,13 @@
    groundwork_access.find_asking_person(), find_asking_visitor(),
    find_asking_system(), find_scopes_holding(kind, action),
    has_session_flag(flag), is_passing(), is_carrying(), find_moving_visitor(),
-   find_moving_person(), is_acting(action). They read two settings of the
+   find_moving_person(), is_acting(action), find_granted_rows(action, table). They read two settings of the
    transaction: groundwork_access.asking, who is asking, as JSON (groundwork_access.asking):
 
      {\"person\": \"uuid or null\", \"visitor\": \"uuid or null\", \"flags\": [\"impersonated\", …],
       \"acting\": \"orders/edit\" or null, \"every_action\": false,
       \"holding\": {\"shop orders/edit\": [\"scope id\", …]},
+      \"granted\": {\"orders/see orders\": [\"row id\", …]},   ; the rows its session holds a grant on
       \"moving\": {\"visitor\": \"uuid\", \"person\": \"uuid\"}}   ; only while sign-in moves a visitor's rows
      {\"system\": \"groundwork-email\"}                                ; only while a named system actor runs
 
@@ -789,7 +889,8 @@
    folder, and the functions in it)."
   (mapv #(str "groundwork_access/sql_functions/" % ".sql")
         ["find_asking_person" "find_asking_visitor" "find_asking_system" "find_scopes_holding"
-         "has_session_flag" "is_passing" "is_carrying" "find_moving_visitor" "find_moving_person" "is_acting"]))
+         "has_session_flag" "is_passing" "is_carrying" "find_moving_visitor" "find_moving_person" "is_acting"
+         "find_granted_rows"]))
 
 (defn make-access-functions
   "The SQL functions the app's sentences and denies need, made from them,
@@ -1083,7 +1184,7 @@
    id, which the transaction carries for groundwork-postgres's run-after-commit!, or
    nil for one that keeps no work). The asker is looked up in that
    transaction, its first statement, once: f is handed what was found,
-   {:person-id :visitor-id :session-flags :token-id :outside-issuer} (nils
+   {:person-id :visitor-id :session-flags :grants :token-id :outside-issuer} (nils
    and #{} for nobody), so a caller that also needs to know who asks (a
    page deciding to redirect) looks nobody up again. It is opened
    read-write (a session seen again is pushed out in it) and, :read-only?

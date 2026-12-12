@@ -14,7 +14,7 @@
 (def ^:private port (some-> (System/getenv "ACCESS_TEST_PORT") parse-long))
 
 (def ^:private settings {:cookie-name "app_session" :session-days 30 :visitor-session-days 2 :renew-after-minutes 60 :allowed-origin "https://app.test" :secure-cookie? true
-                         :token-lead "app_" :token-shown-characters 10 :token-longest-days 30 :outside-issuers []})
+                         :token-lead "app_" :token-shown-characters 10 :token-longest-days 30 :grant-longest-days 30 :outside-issuers []})
 
 (def ^:private anna #uuid "a0000000-0000-4000-8000-000000000001")
 
@@ -64,7 +64,7 @@
           step (access/make-find-session-step pool settings)]
       (try
         (postgres/run-statement! pool (postgres/make-query-from-sql-text "test" "DROP SCHEMA IF EXISTS groundwork_access CASCADE; DROP SCHEMA IF EXISTS groundwork_postgres CASCADE") {})
-        (with-out-str @(:slow-part (postgres/migrate! pool (test-settings/declare-tables [access/sessions-table access/tokens-table access/outside-subjects-table]) [] test-settings/migrate-options)))
+        (with-out-str @(:slow-part (postgres/migrate! pool (test-settings/declare-tables [access/sessions-table access/grants-table access/session-grants-table access/tokens-table access/outside-subjects-table]) [] test-settings/migrate-options)))
         (let [{:keys [set-cookie]} (sign-in! pool anna)]
           (testing "a signed-in request: the person is in the context, and in the message's log"
             (let [context (run-find-session step (make-request set-cookie "https://app.test"))]

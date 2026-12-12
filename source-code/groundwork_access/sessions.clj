@@ -13,6 +13,7 @@
    [groundwork-postgres.api :as postgres]
    [groundwork-access.asking :as asking]
    [groundwork-access.cookie :as cookie]
+   [groundwork-access.grants :as grants]
    [groundwork-access.outside :as outside]
    [groundwork-access.settings :as settings]
    [groundwork-access.tokens :as tokens])
@@ -83,18 +84,23 @@
         cookie-value (cookie/make-cookie-value)]
     (postgres/run-in-transaction! pool {:read-only? false :log nil}   ; groundwork-access's own: keeps no work
                                 (fn [transaction]
-                                  (when-let [{:session/keys [fingerprint visitor-id]} (find-live-session transaction request settings)]
-                                    (when visitor-id
-                                      (move-visitor-rows! transaction tables visitor-id person-id)))
-        ;; the request's session ends, live or not: a key planted before the login is worthless after it
-                                  (when-let [cookie-value (cookie/find-cookie-value request cookie-name)]
-                                    (postgres/run-statement! transaction delete-session {:session/fingerprint (cookie/turn-cookie-value-into-fingerprint cookie-value)}))
-                                  (postgres/run-statement! transaction insert-session {:session/fingerprint (cookie/turn-cookie-value-into-fingerprint cookie-value)
-                                                                                     :session/person-id   person-id
-                                                                                     :session/visitor-id  nil
-                                                                                     :session/flags       (turn-flags-into-text session-flags)
-                                                                                     :session/renews      renews?
-                                                                                     :session/ends-at     (OffsetDateTime/ofInstant (.plusSeconds (Instant/now) seconds) ZoneOffset/UTC)})
+                                  (let [old     (find-live-session transaction request settings)
+                                        new-key (cookie/turn-cookie-value-into-fingerprint cookie-value)]
+                                    (when-let [visitor-id (:session/visitor-id old)]
+                                      (move-visitor-rows! transaction tables visitor-id person-id))
+                                    (postgres/run-statement! transaction insert-session {:session/fingerprint new-key
+                                                                                       :session/person-id   person-id
+                                                                                       :session/visitor-id  nil
+                                                                                       :session/flags       (turn-flags-into-text session-flags)
+                                                                                       :session/renews      renews?
+                                                                                       :session/ends-at     (OffsetDateTime/ofInstant (.plusSeconds (Instant/now) seconds) ZoneOffset/UTC)})
+                                    ;; the grants the old session took go with the person, as the visitor's rows do
+                                    ;; (decisions/2026-12-12-a-link-that-grants-is-a-grant.md)
+                                    (when old
+                                      (grants/move-at-sign-in! transaction (:session/fingerprint old) new-key (:session/visitor-id old) person-id)))
+                                  ;; the request's session ends, live or not: a key planted before the login is worthless after it
+                                  (when-let [old-value (cookie/find-cookie-value request cookie-name)]
+                                    (postgres/run-statement! transaction delete-session {:session/fingerprint (cookie/turn-cookie-value-into-fingerprint old-value)}))
                                   ;; the person's subject at each outside issuer the login proved: their tokens are theirs
                                   (outside/link-subjects! transaction person-id outside-subjects)))
     {:set-cookie (cookie/make-set-cookie-text cookie-name cookie-value seconds secure-cookie?)}))
@@ -151,18 +157,52 @@
              (.minus (.plus (Instant/now) (Duration/ofDays days)) (Duration/ofMinutes renew-after-minutes))))
 
 (defn find-session-asker!
-  "{:person-id :visitor-id :session-flags} of the request's session (its
-   cookie, the one the settings name); nils and #{} without a live one. A
+  "{:person-id :visitor-id :session-flags :grants} of the request's session
+   (its cookie, the one the settings name); nils and #{} without a live
+   one. :grants: the live grants it holds, #{[action table row-id] …}. A
    session seen again is pushed out, at most once in :renew-after-minutes,
    unless it lasts a fixed time. In a transaction (the question's own),
    the push is its row's, in that transaction: a session another question
    is pushing out right now is left to that one (SKIP LOCKED), so no
    question waits for another's."
   [pool-or-transaction request settings]
-  (if-let [{:session/keys [fingerprint person-id visitor-id flags ends-at renews]} (find-live-session pool-or-transaction request settings)]
+  (if-let [{:session/keys [fingerprint person-id visitor-id flags ends-at renews] held :session/grants} (find-live-session pool-or-transaction request settings)]
     (let [days (find-days settings person-id)]
       (when (and renews (is-due-for-longer-life? ends-at days settings))
         (postgres/run-statement! pool-or-transaction update-session-ends-at {:session/fingerprint fingerprint
                                                                            :session/ends-at     (find-ends-at days)}))
-      {:person-id person-id :visitor-id (when-not person-id visitor-id) :session-flags (turn-text-into-flags flags)})
-    {:person-id nil :visitor-id nil :session-flags #{}}))
+      {:person-id person-id :visitor-id (when-not person-id visitor-id) :session-flags (turn-text-into-flags flags)
+       :grants (grants/read-held-grants held)})
+    {:person-id nil :visitor-id nil :session-flags #{} :grants #{}}))
+
+(defn take-grant!
+  "The request's session takes the grant of `text`
+   (decisions/2026-12-12-a-link-that-grants-is-a-grant.md):
+   {:grant-id :action :table :row-id :ends-at :set-cookie}, :set-cookie the
+   new visitor session's for a request that had none (nil otherwise); nil
+   for a text that is no live grant, one whose takers are used up, or a
+   request by a token (a token holds no session). A visitor session is
+   started only for a grant that is taken."
+  [pool request settings text]
+  (let [{:keys [cookie-name visitor-session-days secure-cookie?] :as settings} (settings/check-settings settings)]
+    (when (str/blank? (get-in request [:headers "authorization"]))
+      (postgres/run-in-transaction!
+       pool {:read-only? false :log nil}   ; groundwork-access's own: keeps no work
+       (fn [transaction]
+         (let [live         (find-live-session transaction request settings)
+               cookie-value (when-not live (cookie/make-cookie-value))
+               fingerprint  (or (:session/fingerprint live) (cookie/turn-cookie-value-into-fingerprint cookie-value))]
+           (when-not live
+             (postgres/run-statement! transaction insert-session {:session/fingerprint fingerprint
+                                                                :session/person-id   nil
+                                                                :session/visitor-id  (UUID/randomUUID)
+                                                                :session/flags       ""
+                                                                :session/renews      true
+                                                                :session/ends-at     (find-ends-at visitor-session-days)}))
+           (if-let [taken (grants/take-into-session! transaction fingerprint text)]
+             (assoc taken :set-cookie (when cookie-value
+                                        (cookie/make-set-cookie-text cookie-name cookie-value (* visitor-session-days 86400) secure-cookie?)))
+             ;; nothing taken: the visitor session started for it goes too
+             (do (when-not live
+                   (postgres/run-statement! transaction delete-session {:session/fingerprint fingerprint}))
+                 nil))))))))

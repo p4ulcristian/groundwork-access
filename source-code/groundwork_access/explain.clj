@@ -73,6 +73,9 @@
     (= :me (first to))
     {:says to :holds? holds? :column (second to) :value (get row (second to))
      :asker-is (if (= (second to) (sentences/find-visitor-column table)) :visitor :person)}
+    ;; the email is the person's own: explained as the row has it, never the asker's
+    (= :my-email (first to))
+    {:says to :holds? holds? :column (second to) :value (get row (second to)) :asker-is :person}
     (= :member (first to))
     (let [[_ x] to
           needs (sentences/find-held-action to action)]

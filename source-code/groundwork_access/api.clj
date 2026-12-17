@@ -91,12 +91,16 @@
 
 (def sessions-table
   "The sessions, in groundwork-access's own folder: a person's (its person and
-   flags, the flags' names joined by spaces) or a visitor's (its own id)."
+   flags, the flags' names joined by spaces, and the email the login proved
+   theirs, if it did) or a visitor's (its own id)."
   {:table     :groundwork-access/sessions
    :columns   [[:session/fingerprint :string       {:primary-key? true}]
                [:session/person-id   :uuid         {:optional? true}]   ; nil: a visitor's
                [:session/visitor-id  :uuid         {:optional? true}]   ; nil: a person's
                [:session/flags       :string       {:default ""}]
+               ;; the email the login proved the person's (sign-in!'s :verified-email),
+               ;; trimmed and lower-case; nil: it proved none, so no [:my-email …] holds
+               [:session/verified-email :string    {:optional? true}]
                [:session/renews      :boolean      {:default true}]   ; false: ends at its end, never pushed out
                [:session/created-at  :time/instant {:default :now}]
                [:session/ends-at     :time/instant]]
@@ -890,7 +894,7 @@
   (mapv #(str "groundwork_access/sql_functions/" % ".sql")
         ["find_asking_person" "find_asking_visitor" "find_asking_system" "find_scopes_holding"
          "has_session_flag" "is_passing" "is_carrying" "find_moving_visitor" "find_moving_person" "is_acting"
-         "find_granted_rows"]))
+         "find_granted_rows" "find_asking_email"]))
 
 (defn make-access-functions
   "The SQL functions the app's sentences and denies need, made from them,

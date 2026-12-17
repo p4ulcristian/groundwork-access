@@ -306,7 +306,7 @@
                         :ways         (get (sentences/find-ways-of-actions tables) action #{}))
         readable (when (seq marks) (rows-of/make-readable-queries marks tables (find-reads-of-action conditions action) action))]
     {:name  :groundwork-access/check
-     :enter (fn [{:groundwork-access/keys [transaction person-id visitor-id session-flags grants actions] :as context}]
+     :enter (fn [{:groundwork-access/keys [transaction person-id visitor-id session-flags grants email actions] :as context}]
               (let [{:keys [answer scopes]} (cond record         (check-record prepared handler context)
                                                   (vector? scope) (check-named-scope prepared handler context)
                                                   :else           (check-ways prepared handler context))]
@@ -314,7 +314,7 @@
                   (steps/refuse context (find-refusal-reason answer person-id) nil)
                   ;; from here on, Postgres hears only the handler's action, in its scopes
                   (let [telling (acting/make-telling needs action scopes actions)]
-                    (asking/set-asking! transaction {:person-id person-id :visitor-id visitor-id :session-flags session-flags :grants grants} telling)
+                    (asking/set-asking! transaction {:person-id person-id :visitor-id visitor-id :session-flags session-flags :grants grants :email email} telling)
                     ;; every marked param a row the action reads there, before any step
                     (if (and (seq marks)
                              (not-every? :readable? (rows-of/find-readable transaction readable
@@ -357,10 +357,10 @@
   (let [read-only? (does-action-only-read? setup action)]
     (fn [run context]
       (run-in-question-transaction! pool find-session-step context
-                                    (fn [transaction {:groundwork-access/keys [person-id visitor-id session-flags grants] :as context}]
+                                    (fn [transaction {:groundwork-access/keys [person-id visitor-id session-flags grants email] :as context}]
                                       ;; the check reads with every action; it then tells only the handler's
                                       (let [actions (asking/set-asking-with-every-action! transaction scope-kinds
-                                                                                          {:person-id person-id :visitor-id visitor-id :session-flags session-flags :grants grants}
+                                                                                          {:person-id person-id :visitor-id visitor-id :session-flags session-flags :grants grants :email email}
                                                                                           read-only?)]
                                         ;; the answer without the fields this asker doesn't see, before it leaves
                                         (hidden-fields/hide-in-answer (run (assoc context :groundwork-access/actions actions))

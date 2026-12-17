@@ -136,11 +136,12 @@
         (write-session-of-v0-6! pool "bob-old-cookie" bob)
         (let [today (conj access-tables-of-v0-7 access/sessions-table)
               plan  (postgres/make-plan-from-tables pool (test-settings/declare-tables today) [])]
-          (testing "groundwork-postgres's plan has no stop and needs no change entry: three columns added, the person made optional, an index"
+          (testing "groundwork-postgres's plan has no stop and needs no change entry: four columns added, the person made optional, an index"
             (is (= [] (:stops plan)))
             (is (= #{"ALTER TABLE groundwork_access.sessions ADD COLUMN session__visitor_id uuid"
                      "ALTER TABLE groundwork_access.sessions ADD COLUMN session__flags text NOT NULL DEFAULT ''"
                      "ALTER TABLE groundwork_access.sessions ALTER COLUMN session__person_id DROP NOT NULL"
+                     "ALTER TABLE groundwork_access.sessions ADD COLUMN session__verified_email text"
                      "ALTER TABLE groundwork_access.sessions ADD COLUMN session__renews boolean NOT NULL DEFAULT true"}
                    (set (map :sql (:instant plan)))))
             (is (= 1 (count (:slow plan))))

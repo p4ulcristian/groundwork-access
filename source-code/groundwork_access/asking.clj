@@ -3,6 +3,7 @@
    groundwork_access.asking, as JSON, which groundwork-access's SQL functions read (see
    sql_functions/ and groundwork_access.api/function-files)."
   (:require
+   [clojure.string :as str]
    [groundwork-postgres.api :as postgres]
    [groundwork-access.memberships :as memberships]
    [jsonista.core :as json]
@@ -49,15 +50,19 @@
 (defn turn-asker-into-text
   "The asker as groundwork_access.asking's JSON: the person (or, for nobody signed
    in, the visitor), the session's flags, the action acted as (or every
-   action), the scopes holding each action, and the rows the session holds
-   a grant on, by action and table (an asker without :grants holds none)."
-  [{:keys [person-id visitor-id session-flags grants]} {:keys [acting holding] :as telling}]
+   action), the scopes holding each action, the rows the session holds
+   a grant on, by action and table (an asker without :grants holds none),
+   and the email the person's login proved, trimmed and lower-case (an
+   asker without :email proved none)."
+  [{:keys [person-id visitor-id session-flags grants email]} {:keys [acting holding] :as telling}]
   (when-not (is-telling? telling)
     (throw (ex-info (str "What Postgres is told has problems: " (pr-str (malli-error/humanize (malli/explain telling-shape telling))))
                     {:type :groundwork-access/bad-telling :telling telling})))
   (json/write-value-as-string
    {:person       (some-> person-id str)
     :visitor      (when-not person-id (some-> visitor-id str))
+    ;; the email the person's login proved, for [:my-email …] (find_asking_email)
+    :email        (when person-id (some-> email str/trim str/lower-case not-empty))
     :flags        (vec (sort (map name session-flags)))
     :every_action (= :every-action acting)
     :acting       (when-not (= :every-action acting) (subs (str acting) 1))

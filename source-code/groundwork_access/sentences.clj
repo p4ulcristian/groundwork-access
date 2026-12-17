@@ -20,7 +20,11 @@
           one scope of a kind that has exactly one), either with a third
           element, the action they must hold there (the sentence's own
           unless said), [:me column] (the person the column names, or the
-          visitor, when it is the table's :visitor column), :granted (the
+          visitor, when it is the table's :visitor column), [:my-email column]
+          (the person signed in whose login proved the email the column
+          holds, compared trimmed and lower-case: sign-in!'s :verified-email;
+          never a visitor, a token or a login that proved none;
+          decisions/2026-12-17-a-row-may-be-had-by-the-email-the-login-proved.md), :granted (the
           asker's session holds a live grant of the sentence's action on
           this row; decisions/2026-12-12-a-link-that-grants-is-a-grant.md)
           or [:granted action] (of that action: another one gives the
@@ -210,6 +214,9 @@
          (if (= (second to) (find-visitor-column table))
            " = (SELECT groundwork_access.find_asking_visitor())"
            " = (SELECT groundwork_access.find_asking_person())"))
+    ;; null for nobody proving an email: = is then null, never true
+    (= :my-email (first to))
+    (str "lower(btrim(" (column-name (second to)) ")) = (SELECT groundwork_access.find_asking_email())")
     :else (throw (ex-info (str "Not a :to groundwork-access knows: " (pr-str to)) {:type :groundwork-access/bad-to :to to}))))
 
 (defn turn-when-into-sql [[word & more :as condition]]
@@ -299,7 +306,8 @@
 
 (defn find-way-of-who
   "How a who word can be had without a row to look at: :anyone,
-   :signed-in, :visitor (a [:me …] of a visitor column), [:holds action]
+   :signed-in, :visitor (a [:me …] of a visitor column; a [:my-email …]
+   is :signed-in's), [:holds action]
    (a member holding that action somewhere), [:granted action] (a session
    holding a grant of that action, on some row), or [:system name] (only
    the named system actor, never a person or a visitor)."
@@ -309,6 +317,7 @@
         (= :signed-in to)    :signed-in
         (= :system (first to)) to
         (= :me (first to))   (if (= (second to) (find-visitor-column table)) :visitor :signed-in)
+        (= :my-email (first to)) :signed-in
         (= :member (first to)) [:holds (find-held-action to action)]))
 
 (defn find-way-of-sentence

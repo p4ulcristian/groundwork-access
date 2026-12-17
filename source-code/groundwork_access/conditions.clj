@@ -72,6 +72,12 @@
       (when-not (contains? columns (second to))
         [(str where ": " (second to) " is no column of " (:table table))])
 
+      (and (vector? to) (= :my-email (first to)) (= 2 (count to)))
+      (cond (not (contains? columns (second to)))
+            [(str where ": " (second to) " is no column of " (:table table))]
+            (not= :string (sentences/find-column-type table (second to)))
+            [(str where ": [:my-email " (second to) "] compares an email, so " (second to) " must be a :string column")])
+
       (and (vector? to) (= :member (first to)) (<= 2 (count to) 3))
       (let [[_ x held] to
             held        (or held action)

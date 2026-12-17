@@ -164,8 +164,8 @@
                 (is (not (contains? seen order-99)) "not shop 9's"))
               (is (= [] (as {:request-method :get :headers {}} true #(mapv :order/id (postgres/find-rows % find-all-orders {}))))
                   "nobody: no rows")
-              (is (= [{:person-id anna :visitor-id nil :session-flags #{} :grants #{} :token-id nil :outside-issuer nil}
-                      {:person-id nil :visitor-id nil :session-flags #{} :grants #{} :token-id nil :outside-issuer nil}]
+              (is (= [{:person-id anna :visitor-id nil :session-flags #{} :grants #{} :email nil :token-id nil :outside-issuer nil}
+                      {:person-id nil :visitor-id nil :session-flags #{} :grants #{} :email nil :token-id nil :outside-issuer nil}]
                      (map #(access/run-as-asker-of-request! app-pool % {:settings settings :read-only? true :scope-kinds scope-kinds :log nil}
                                                              (fn [_transaction asker] asker))
                           [anna-request {:request-method :get :headers {}}]))

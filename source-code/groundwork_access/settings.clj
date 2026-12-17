@@ -122,23 +122,31 @@
    long after sign-in, never pushed out (an admin acting as someone).
    :outside-subjects: the person's subject at each outside issuer the
    login proved, {:workos \"user_01…\"}, {} for none: a token of that
-   issuer with that subject is this person's."
+   issuer with that subject is this person's.
+   :verified-email (optional): the email the login proved the person's
+   (the identity provider says it verified it); the session keeps it and
+   [:my-email …] sentences compare it. Leave it out, or nil, when the login
+   proved none: a person's email that nobody verified is no proof
+   (decisions/2026-12-17-a-row-may-be-had-by-the-email-the-login-proved.md)."
   [:map {:closed true}
    [:settings map?]
    [:tables [:sequential map?]]
    [:session-flags flags-shape]
    [:session-lasts [:or [:= :session-days] [:map {:closed true} [:minutes pos-int?]]]]
-   [:outside-subjects [:map-of simple-keyword? [:string {:min 1}]]]])
+   [:outside-subjects [:map-of simple-keyword? [:string {:min 1}]]]
+   [:verified-email {:optional true} [:maybe :string]]])
 
 (def asker-shape
   "An asker handed in: who explain-refusal explains for, and who
    groundwork-access.repl's step asks as. Every key required: the person (nil for
    nobody signed in), the visitor (for nobody signed in; nil for none)
-   and the session's flags (#{} for none)."
+   and the session's flags (#{} for none); optionally the email its login
+   proved (:email, for [:my-email …] sentences; none: no such sentence holds)."
   [:map {:closed true}
    [:person-id [:maybe :uuid]]
    [:visitor-id [:maybe :uuid]]
-   [:session-flags flags-shape]])
+   [:session-flags flags-shape]
+   [:email {:optional true} [:maybe :string]]])
 
 (def explain-options-shape
   "explain-refusal's options, every key required.

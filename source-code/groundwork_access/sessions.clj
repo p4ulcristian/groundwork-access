@@ -77,8 +77,14 @@
   (doseq [table tables :when (get-in table [:visitor :moves-to])]
     (postgres/run-statement! transaction (make-move-query table) {:move/person-id person-id :move/visitor-id visitor-id})))
 
+(defn turn-email-into-verified
+  "An email as a session keeps it, and [:my-email …] compares it: trimmed,
+   lower-case; nil for none or a blank one."
+  [email]
+  (some-> email str/trim str/lower-case not-empty))
+
 (defn sign-in! [pool request person-id options]
-  (let [{:keys [settings tables session-flags session-lasts outside-subjects]} (settings/check-sign-in-options options)
+  (let [{:keys [settings tables session-flags session-lasts outside-subjects verified-email]} (settings/check-sign-in-options options)
         {:keys [cookie-name secure-cookie?]} settings
         {:keys [seconds renews?]} (find-lifetime session-lasts settings)
         cookie-value (cookie/make-cookie-value)]
@@ -92,6 +98,8 @@
                                                                                        :session/person-id   person-id
                                                                                        :session/visitor-id  nil
                                                                                        :session/flags       (turn-flags-into-text session-flags)
+                                                                                       ;; only what the login proved: the app says so, or it is nil
+                                                                                       :session/verified-email (turn-email-into-verified verified-email)
                                                                                        :session/renews      renews?
                                                                                        :session/ends-at     (OffsetDateTime/ofInstant (.plusSeconds (Instant/now) seconds) ZoneOffset/UTC)})
                                     ;; the grants the old session took go with the person, as the visitor's rows do
@@ -115,6 +123,7 @@
                                                     :session/person-id   nil
                                                     :session/visitor-id  visitor-id
                                                     :session/flags       ""
+                                                    :session/verified-email nil
                                                     :session/renews      true
                                                     :session/ends-at     (find-ends-at visitor-session-days)})
         {:visitor-id visitor-id
@@ -157,23 +166,25 @@
              (.minus (.plus (Instant/now) (Duration/ofDays days)) (Duration/ofMinutes renew-after-minutes))))
 
 (defn find-session-asker!
-  "{:person-id :visitor-id :session-flags :grants} of the request's session
-   (its cookie, the one the settings name); nils and #{} without a live
-   one. :grants: the live grants it holds, #{[action table row-id] …}. A
+  "{:person-id :visitor-id :session-flags :grants :email} of the request's
+   session (its cookie, the one the settings name); nils and #{} without a
+   live one. :grants: the live grants it holds, #{[action table row-id] …}.
+   :email: the email its login proved the person's (sign-in!'s
+   :verified-email), nil for none and for a visitor. A
    session seen again is pushed out, at most once in :renew-after-minutes,
    unless it lasts a fixed time. In a transaction (the question's own),
    the push is its row's, in that transaction: a session another question
    is pushing out right now is left to that one (SKIP LOCKED), so no
    question waits for another's."
   [pool-or-transaction request settings]
-  (if-let [{:session/keys [fingerprint person-id visitor-id flags ends-at renews] held :session/grants} (find-live-session pool-or-transaction request settings)]
+  (if-let [{:session/keys [fingerprint person-id visitor-id flags verified-email ends-at renews] held :session/grants} (find-live-session pool-or-transaction request settings)]
     (let [days (find-days settings person-id)]
       (when (and renews (is-due-for-longer-life? ends-at days settings))
         (postgres/run-statement! pool-or-transaction update-session-ends-at {:session/fingerprint fingerprint
                                                                            :session/ends-at     (find-ends-at days)}))
       {:person-id person-id :visitor-id (when-not person-id visitor-id) :session-flags (turn-text-into-flags flags)
-       :grants (grants/read-held-grants held)})
-    {:person-id nil :visitor-id nil :session-flags #{} :grants #{}}))
+       :grants (grants/read-held-grants held) :email (when person-id verified-email)})
+    {:person-id nil :visitor-id nil :session-flags #{} :grants #{} :email nil}))
 
 (defn take-grant!
   "The request's session takes the grant of `text`
@@ -197,6 +208,7 @@
                                                                 :session/person-id   nil
                                                                 :session/visitor-id  (UUID/randomUUID)
                                                                 :session/flags       ""
+                                                                :session/verified-email nil
                                                                 :session/renews      true
                                                                 :session/ends-at     (find-ends-at visitor-session-days)}))
            (if-let [taken (grants/take-into-session! transaction fingerprint text)]

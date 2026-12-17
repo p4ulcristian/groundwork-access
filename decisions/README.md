@@ -70,6 +70,7 @@ The ones dated before 2026-10-22, sessions v1 and the five access pieces were ma
 - [A read whose answer is the same for everyone may be kept and shown to anyone; groundwork-access names them](2026-12-04-a-read-the-same-for-everyone-may-be-kept.md) (v0.8.16)
 - [An answer leaves without the fields the asker may not see; the app names them once, each to an action](2026-12-09-an-answer-leaves-without-the-fields-the-asker-may-not-see.md) (built on hidden-fields, not released)
 - [A link that grants is a grant: one action on one row, given only by who holds it, taken into a session, read by the sentences (`:granted`)](2026-12-12-a-link-that-grants-is-a-grant.md)
+- [A row may be had by the email the login proved: `[:my-email column]`, the session keeps the verified email sign-in was given](2026-12-17-a-row-may-be-had-by-the-email-the-login-proved.md)
 
 ## The library
 

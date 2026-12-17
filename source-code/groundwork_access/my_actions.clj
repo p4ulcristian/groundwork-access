@@ -147,9 +147,9 @@
         via-reads    (vec (make-via-reads via-scope))
         denied-reads (mapv #(make-denied-read scope-kinds %) (filter :when (scope-kinds/find-denies scope-kinds)))]
     {:name  :groundwork-access/answer-my-actions
-     :enter (fn [{:groundwork-access/keys [person-id visitor-id session-flags grants transaction] :as context}]
+     :enter (fn [{:groundwork-access/keys [person-id visitor-id session-flags grants email transaction] :as context}]
               (let [held     (asking/set-asking-with-every-action! transaction scope-kinds
-                                                                       {:person-id person-id :visitor-id visitor-id :session-flags session-flags :grants grants}
+                                                                       {:person-id person-id :visitor-id visitor-id :session-flags session-flags :grants grants :email email}
                                                                        true)   ; read-only from here on
                     by-scope (reduce #(add-via-scopes transaction %1 %2) held via-reads)
                     open-now (cond-> (:anyone open)

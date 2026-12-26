@@ -22,7 +22,7 @@ row rules) from the same conditions; the leak test; and why a message
 would be refused, as data.
 
 ```clojure
-io.github.p4ulcristian/groundwork-access {:git/tag "v0.10.2" :git/sha "230dce5"}
+io.github.p4ulcristian/groundwork-access {:git/tag "v0.11.0" :git/sha "0684ff7"}
 ```
 
 Needs [groundwork-postgres](https://github.com/p4ulcristian/groundwork-postgres) (Postgres, tables as

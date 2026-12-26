@@ -17,7 +17,7 @@
    [jsonista.core :as json])
   (:import
    (java.security SecureRandom)
-   (java.time Duration Instant OffsetDateTime ZoneOffset)
+   (java.time Duration Instant)
    (java.util UUID)))
 
 (defn- make-query [file-name]
@@ -157,7 +157,7 @@
                                                         :grant/table       (table-key-text table-key)
                                                         :grant/row-id      row-id
                                                         :grant/takers-left (when-not (= :any takers) takers)
-                                                        :grant/ends-at     (OffsetDateTime/ofInstant ends-at ZoneOffset/UTC)})
+                                                        :grant/ends-at     ends-at})
       {:grant-id grant-id :text text :ends-at ends-at})))
 
 ;; -----------------------------------------------------------------------------
@@ -177,7 +177,7 @@
                (postgres/find-one-row transaction find-grant-to-take {:grant/fingerprint (turn-text-into-fingerprint text)})]
       (let [held     (:holds (postgres/find-one-row transaction find-session-holds-grant {:session/fingerprint session-fingerprint :grant/id id}))
             [action table row-id] (turn-grant-row-into-held grant)
-            answer   {:grant-id id :action action :table table :row-id row-id :ends-at (.toInstant ^OffsetDateTime ends-at)}]
+            answer   {:grant-id id :action action :table table :row-id row-id :ends-at ends-at}]
         (cond
           held                                answer
           (and takers-left (<= takers-left 0)) nil
@@ -213,7 +213,7 @@
   (mapv (fn [{:grant/keys [id action table row-id takers-left held-by created-at ends-at]}]
           {:grant-id id :action (keyword action) :table (keyword table) :row-id row-id
            :takers-left takers-left :held-by held-by
-           :created-at (.toInstant ^OffsetDateTime created-at) :ends-at (.toInstant ^OffsetDateTime ends-at)})
+           :created-at created-at :ends-at ends-at})
         (postgres/find-rows pool find-grants-of-giver {:grant/person-id person-id :grant/visitor-id (when-not person-id visitor-id)})))
 
 (defn delete-grant-of-giver!

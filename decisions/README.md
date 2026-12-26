@@ -81,3 +81,4 @@ The ones dated before 2026-10-22, sessions v1 and the five access pieces were ma
 - [A websocket is told by its Upgrade header](2026-10-23-a-websocket-is-told-by-its-upgrade-header.md)
 - [A transaction doorman opens carries its caller's log](2026-10-23-a-transaction-doorman-opens-carries-its-callers-log.md) (built on tidy-up, not released)
 - [groundwork-access requires groundwork-steps, not groundwork-bridge; the leak test is handed the app's runner](2026-10-24-groundwork-access-requires-groundwork-steps-not-groundwork-bridge.md) (groundwork v4.0.0)
+- [Every moment groundwork-access takes or hands out is an Instant](2026-12-26-every-moment-is-an-instant.md)

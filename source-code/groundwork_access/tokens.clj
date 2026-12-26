@@ -10,7 +10,7 @@
    [groundwork-postgres.api :as postgres]
    [groundwork-access.cookie :as cookie])
   (:import
-   (java.time Duration Instant OffsetDateTime ZoneOffset)
+   (java.time Duration Instant)
    (java.util UUID)))
 
 (defn- make-query [file-name]
@@ -53,7 +53,7 @@
                                               :token/person-id   person-id
                                               :token/name        name
                                               :token/shown-start shown
-                                              :token/ends-at     (OffsetDateTime/ofInstant ends-at ZoneOffset/UTC)})
+                                              :token/ends-at     ends-at})
     {:token-id token-id :text text :shown-start shown :ends-at ends-at}))
 
 (defn find-live-token
@@ -62,15 +62,13 @@
   [pool text]
   (postgres/find-one-row pool find-token {:token/fingerprint (turn-text-into-fingerprint text)}))
 
-(defn- turn-into-instant [^OffsetDateTime time] (.toInstant time))
-
 (defn list-tokens-of-person
   "The person's tokens that haven't ended, newest first: [{:token-id :name
    :shown-start :created-at :ends-at}], never their text."
   [pool person-id]
   (mapv (fn [{:token/keys [id name shown-start created-at ends-at]}]
           {:token-id id :name name :shown-start shown-start
-           :created-at (turn-into-instant created-at) :ends-at (turn-into-instant ends-at)})
+           :created-at created-at :ends-at ends-at})
         (postgres/find-rows pool find-tokens-of-person {:token/person-id person-id})))
 
 (defn delete-token-of-person!

@@ -18,7 +18,7 @@
    [groundwork-access.settings :as settings]
    [groundwork-access.tokens :as tokens])
   (:import
-   (java.time Duration Instant OffsetDateTime ZoneOffset)
+   (java.time Duration Instant)
    (java.util UUID)))
 
 (defn- make-query [file-name]
@@ -37,7 +37,7 @@
   (if person-id session-days visitor-session-days))
 
 (defn- find-ends-at [days]
-  (OffsetDateTime/ofInstant (.plus (Instant/now) (Duration/ofDays days)) ZoneOffset/UTC))
+  (.plus (Instant/now) (Duration/ofDays days)))
 
 (defn- find-lifetime
   "How long a new person's session lasts, from sign-in!'s :session-lasts:
@@ -101,7 +101,7 @@
                                                                                        ;; only what the login proved: the app says so, or it is nil
                                                                                        :session/verified-email (turn-email-into-verified verified-email)
                                                                                        :session/renews      renews?
-                                                                                       :session/ends-at     (OffsetDateTime/ofInstant (.plusSeconds (Instant/now) seconds) ZoneOffset/UTC)})
+                                                                                       :session/ends-at     (.plusSeconds (Instant/now) seconds)})
                                     ;; the grants the old session took go with the person, as the visitor's rows do
                                     ;; (decisions/2026-12-12-a-link-that-grants-is-a-grant.md)
                                     (when old
@@ -162,7 +162,7 @@
 (defn- is-due-for-longer-life?
   "A session seen again is pushed out, at most once in :renew-after-minutes."
   [ends-at days {:keys [renew-after-minutes]}]
-  (.isBefore (.toInstant ^OffsetDateTime ends-at)
+  (.isBefore ^Instant ends-at
              (.minus (.plus (Instant/now) (Duration/ofDays days)) (Duration/ofMinutes renew-after-minutes))))
 
 (defn find-session-asker!

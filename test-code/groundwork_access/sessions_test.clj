@@ -88,6 +88,8 @@
             (is (= 2 (count listed)) "both live sessions, and only those")
             (is (= #{(id-of first-browser) (id-of second-browser)} (set (map :session/id listed))) "each by its fingerprint")
             (is (every? #(= #{} (:session/flags %)) listed))
+            (is (every? #(and (instance? java.time.Instant (:session/created-at %)) (instance? java.time.Instant (:session/ends-at %))) listed)
+                "its moments are Instants, as a token's and a grant's are")
             (is (false? (access/end-session! pool #uuid "b0000000-0000-4000-8000-000000000002" (id-of first-browser)))
                 "another person's session is not theirs to end")
             (is (true? (access/end-session! pool anna (id-of first-browser))))

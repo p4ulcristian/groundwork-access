@@ -20,7 +20,7 @@
    [groundwork-postgres.api :as postgres])
   (:import
    (java.security SecureRandom)
-   (java.time Duration Instant OffsetDateTime ZoneOffset)))
+   (java.time Duration Instant)))
 
 (defn- make-query [file-name]
   (postgres/make-query-from-sql-file (str "groundwork_access/" file-name)))
@@ -50,8 +50,8 @@
 
 (defn- handle-cookie-name [{:keys [cookie-name]}] (str cookie-name "_device"))
 
-(defn- seconds-left [^OffsetDateTime ends-at]
-  (max 0 (.toSeconds (Duration/between (OffsetDateTime/now ZoneOffset/UTC) ends-at))))
+(defn- seconds-left [^Instant ends-at]
+  (max 0 (.toSeconds (Duration/between (Instant/now) ends-at))))
 
 (defn start! [pool request settings]
   (let [{:keys [secure-cookie?] :as settings} (settings/check-settings settings)
@@ -67,7 +67,7 @@
                                                              {:device-sign-in/handle       (cookie/turn-cookie-value-into-fingerprint handle)
                                                               :device-sign-in/approve-code (cookie/turn-cookie-value-into-fingerprint approve-code)
                                                               :device-sign-in/user-code    user-code
-                                                              :device-sign-in/ends-at      (OffsetDateTime/ofInstant (.plusSeconds (Instant/now) lifetime-seconds) ZoneOffset/UTC)})))
+                                                              :device-sign-in/ends-at      (.plusSeconds (Instant/now) lifetime-seconds)})))
     {:user-code    user-code
      :approve-code approve-code
      :seconds-left lifetime-seconds

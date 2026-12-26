@@ -1,0 +1,53 @@
+# Every push and every pull request runs the tests, the Postgres ones too, against a
+# Postgres of the run's own (decisions/2026-12-26-the-tests-run-on-every-push.md).
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      ACCESS_TEST_PORT: "5432"
+      ACCESS_TEST_USER: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Install the Clojure CLI
+        run: |
+          curl -fsSL -o /tmp/clojure-install.sh https://github.com/clojure/brew-install/releases/download/1.12.8.1691/linux-install.sh
+          sudo bash /tmp/clojure-install.sh
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gitlibs
+          key: deps-${{ hashFiles('deps.edn') }}
+      - name: Run the tests
+        run: clojure -X:test 2>&1 | tee /tmp/tests.log
+      - name: No test was skipped
+        run: |
+          if grep -n "skipped" /tmp/tests.log; then
+            echo "a test skipped itself: the run has a Postgres, so none may"; exit 1
+          fi
